@@ -631,8 +631,13 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
     setActiveQuestionOrigIdx(null);
   }, [initialQueue]);
 
+  const ownedFullscreenRef = useRef(false);
+
   useEffect(() => {
     const onFsChange = () => {
+      if (document.fullscreenElement !== arenaContainerRef.current) {
+        ownedFullscreenRef.current = false;
+      }
       if (!document.fullscreenElement) {
         setIsFullscreen(false);
         setDockPos(null);
@@ -640,11 +645,21 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
       }
     };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      if (
+        ownedFullscreenRef.current &&
+        document.fullscreenElement === arenaContainerRef.current
+      ) {
+        ownedFullscreenRef.current = false;
+        document.exitFullscreen?.().catch(() => {});
+      }
+    };
   }, []);
 
   useEffect(() => {
     if (!isFullscreen) return;
+    let rotTimer = 0;
     const clampDockToBounds = () => {
       if (!dockPos || !mapContainerRef.current || !dockCardRef.current) return;
       const mapRect = mapContainerRef.current.getBoundingClientRect();
@@ -660,9 +675,21 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
           : null
       );
     };
+    const onOrientation = () => {
+      clampDockToBounds();
+      clearTimeout(rotTimer);
+      rotTimer = window.setTimeout(clampDockToBounds, 140);
+    };
     window.addEventListener('resize', clampDockToBounds);
+    window.addEventListener('orientationchange', onOrientation);
+    window.visualViewport?.addEventListener('resize', clampDockToBounds);
     clampDockToBounds();
-    return () => window.removeEventListener('resize', clampDockToBounds);
+    return () => {
+      clearTimeout(rotTimer);
+      window.removeEventListener('resize', clampDockToBounds);
+      window.removeEventListener('orientationchange', onOrientation);
+      window.visualViewport?.removeEventListener('resize', clampDockToBounds);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen, dockCollapsed]);
 
@@ -735,6 +762,8 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
           !document.fullscreenElement
         ) {
           await arenaContainerRef.current.requestFullscreen();
+          ownedFullscreenRef.current =
+            document.fullscreenElement === arenaContainerRef.current;
         }
       } catch {
         // Fallback CSS full-viewport overlay remains active if iframe restricts native fullscreen
@@ -744,7 +773,11 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
       setDockPos(null);
       setDockCollapsed(false);
       try {
-        if (document.fullscreenElement) {
+        if (
+          ownedFullscreenRef.current &&
+          document.fullscreenElement === arenaContainerRef.current
+        ) {
+          ownedFullscreenRef.current = false;
           await document.exitFullscreen();
         }
       } catch {
@@ -1356,7 +1389,11 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (document.fullscreenElement) {
+                  if (
+                    ownedFullscreenRef.current &&
+                    document.fullscreenElement === arenaContainerRef.current
+                  ) {
+                    ownedFullscreenRef.current = false;
                     document.exitFullscreen().catch(() => {});
                   }
                   onExit();
@@ -1456,7 +1493,10 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
               </div>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-orange-300/80 bg-gradient-to-r from-orange-50 to-amber-50 shadow-sm">
+            <div
+              data-tutorial-id="tutorial-adv-hud"
+              className="overflow-hidden rounded-2xl border border-orange-300/80 bg-gradient-to-r from-orange-50 to-amber-50 shadow-sm"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-3.5 text-white">
                 <div className="flex items-center gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white">
@@ -1561,10 +1601,11 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
 
               <div
                 ref={mapContainerRef}
+                data-tutorial-id="tutorial-adv-board"
                 className={`relative overflow-hidden rounded-2xl border border-slate-200 shadow-sm select-none ${
                   themeStyle.fallbackGradient
                 } ${
-                  isFullscreen ? 'flex-1 min-h-[260px] w-full' : 'aspect-[4/3] min-h-[240px] max-h-[68dvh] w-full'
+                  isFullscreen ? 'flex-1 min-h-0 w-full' : 'aspect-[4/3] min-h-[190px] max-h-[68dvh] w-full'
                 }`}
               >
                 {!mapImgFailed && (
@@ -1833,8 +1874,8 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
                         ? { left: `${dockPos.x}px`, top: `${dockPos.y}px` }
                         : { left: '12px', top: '12px' }
                     }
-                    className={`absolute z-30 touch-none select-none ${
-                      dockCollapsed ? 'w-auto' : 'w-64 sm:w-72'
+                    className={`absolute z-30 max-w-[calc(100%-16px)] max-h-[calc(100%-16px)] overflow-y-auto touch-none select-none ${
+                      dockCollapsed ? 'w-auto' : 'w-60 sm:w-72'
                     } ${isDraggingDock ? 'cursor-grabbing' : 'cursor-grab'}`}
                   >
                     {renderDiceTurnPanel(true)}
@@ -1873,7 +1914,7 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
 
             {/* RIGHT SIDEBAR (Normal Mode): Dice Roller, Scoreboard & Turn Log */}
             {!isFullscreen && (
-              <div className="md:col-span-4 space-y-3 lg:space-y-4">
+              <div data-tutorial-id="tutorial-adv-controls" className="md:col-span-4 space-y-3 lg:space-y-4">
                 {renderDiceTurnPanel(false)}
 
                 <div className="rounded-2xl border border-orange-300/80 bg-gradient-to-br from-orange-50/95 via-amber-50/90 to-yellow-100/80 p-4 sm:p-5 shadow-sm">
@@ -1965,7 +2006,7 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl">
+          <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2.5">
                 <span
@@ -2120,7 +2161,7 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
             <h2 className="text-lg font-extrabold text-slate-900">
               Atur Cepat Mode, Panjang Peta &amp; Peserta
             </h2>

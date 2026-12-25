@@ -110,7 +110,10 @@ export const TreasureSetup: React.FC<TreasureSetupProps> = ({
         </div>
 
         {/* Box Number Tabs */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div
+          data-tutorial-id="tutorial-treasure-nav"
+          className="mt-4 flex flex-wrap items-center gap-2"
+        >
           {boxes.map((_, idx) => (
             <button
               key={idx}
@@ -136,7 +139,10 @@ export const TreasureSetup: React.FC<TreasureSetupProps> = ({
         </div>
 
         {/* Math Helper Toolbar */}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div
+          data-tutorial-id="tutorial-treasure-tools"
+          className="mt-5 flex flex-wrap items-center gap-2"
+        >
           <button
             type="button"
             onClick={wrapWithDollar}
@@ -154,6 +160,8 @@ export const TreasureSetup: React.FC<TreasureSetupProps> = ({
           </button>
         </div>
 
+        {/* Question & Answer Fields */}
+        <div data-tutorial-id="tutorial-treasure-fields">
         {/* Question Input */}
         <div className="mt-4">
           <label className="block text-sm font-bold text-slate-700 mb-1.5">
@@ -188,6 +196,7 @@ export const TreasureSetup: React.FC<TreasureSetupProps> = ({
             className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
           />
         </div>
+        </div>
 
         {/* Navigation & Save */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200 pt-4">
@@ -216,6 +225,7 @@ export const TreasureSetup: React.FC<TreasureSetupProps> = ({
 
           <button
             type="button"
+            data-tutorial-id="tutorial-treasure-save"
             onClick={onDone}
             className="min-h-[44px] rounded-xl bg-violet-600 px-6 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-violet-700"
           >

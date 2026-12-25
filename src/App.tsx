@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -84,6 +84,23 @@ import {
   playPortalTransitionSound,
 } from './utils/soundFx';
 import { initTouchSlideHighlight } from './utils/touchInteractive';
+import {
+  TeacherTutorialOverlay,
+  TutorialChoiceButton,
+} from './components/TeacherTutorialOverlay';
+import {
+  build3DTutorialSteps,
+  buildFeatureButtonPromptStep,
+  buildHomeFeatureSelectStep,
+  buildRoleSelectTutorialSteps,
+  buildSpinTutorialSteps,
+  buildStudentFolderTutorialSteps,
+  buildTeacherTutorialSteps,
+  buildTourCompleteCelebrationStep,
+  FEATURE_TOUR_ORDER,
+  FeatureTourKey,
+  TeacherTutorialStepDef,
+} from './data/teacherTutorialSteps';
 
 const NAV_STORAGE_KEY = 'MathEdu_NavState';
 
@@ -282,6 +299,31 @@ export default function App() {
 
   const [modeTransition, setModeTransition] =
     useState<ModeTransitionData | null>(null);
+  const [guidedTour, setGuidedTour] = useState<{
+    role: 'teacher' | 'student' | null;
+    phase:
+      | 'role-select'
+      | 'home-select'
+      | 'feature-prompt-btn'
+      | 'in-feature'
+      | 'celebrate';
+    featureIndex: number;
+    roleStepIndex: number;
+  } | null>(null);
+  const [pendingGuidedTeacher, setPendingGuidedTeacher] = useState(false);
+  const [featureTutorial, setFeatureTutorial] = useState<{
+    role: 'teacher' | 'student';
+    scope:
+      | {
+          kind: 'folder';
+          system: SystemMode;
+          targetFolder: string;
+          includeCreateModal: boolean;
+        }
+      | { kind: 'spin' }
+      | { kind: '3d' };
+    stepIndex: number;
+  } | null>(null);
   const lastPressedRectRef = useRef<{ rect: TargetRect; at: number } | null>(
     null
   );
@@ -349,6 +391,36 @@ export default function App() {
     document.addEventListener('click', onButtonInteract, true);
     return () => document.removeEventListener('click', onButtonInteract, true);
   }, []);
+
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const syncHeaderHeight = () => {
+      const el = headerRef.current;
+      if (!el) return;
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--app-header-h', `${h}px`);
+      }
+    };
+    syncHeaderHeight();
+    const ro =
+      typeof ResizeObserver !== 'undefined' && headerRef.current
+        ? new ResizeObserver(syncHeaderHeight)
+        : null;
+    if (ro && headerRef.current) {
+      ro.observe(headerRef.current);
+    }
+    window.addEventListener('resize', syncHeaderHeight);
+    window.addEventListener('orientationchange', syncHeaderHeight);
+    window.visualViewport?.addEventListener('resize', syncHeaderHeight);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncHeaderHeight);
+      window.removeEventListener('orientationchange', syncHeaderHeight);
+      window.visualViewport?.removeEventListener('resize', syncHeaderHeight);
+    };
+  }, [storageReady, role]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -589,6 +661,22 @@ export default function App() {
     const targetView: ViewState = mode === 'setup' ? 'list-setup' : 'list-play';
     if (activeSystem === system && view === targetView) return;
 
+    const isMatchingTourStep = Boolean(
+      guidedTour &&
+        guidedTour.phase === 'home-select' &&
+        FEATURE_TOUR_ORDER[guidedTour.featureIndex] === system &&
+        ((guidedTour.role === 'teacher' && mode === 'setup') ||
+          (guidedTour.role === 'student' && mode === 'play'))
+    );
+    if (isMatchingTourStep) {
+      setActiveSystem(system);
+      setView(targetView);
+      setGuidedTour((prev) =>
+        prev ? { ...prev, phase: 'feature-prompt-btn' } : null
+      );
+      return;
+    }
+
     const moduleMeta: Record<
       SystemMode,
       { title: string; setupSub: string; playSub: string; accent: TransitionAccent }
@@ -638,6 +726,17 @@ export default function App() {
 
   const openSpinMode = () => {
     if (view === 'spin') return;
+    if (
+      guidedTour &&
+      guidedTour.phase === 'home-select' &&
+      FEATURE_TOUR_ORDER[guidedTour.featureIndex] === 'spin'
+    ) {
+      setView('spin');
+      setGuidedTour((prev) =>
+        prev ? { ...prev, phase: 'feature-prompt-btn' } : null
+      );
+      return;
+    }
     runModeTransition(
       {
         title: 'Spin Game',
@@ -655,6 +754,18 @@ export default function App() {
 
   const open3DMode = (shape?: ShapeType) => {
     if (view === '3d-viewer' && (!shape || shape === active3DShape)) return;
+    if (
+      guidedTour &&
+      guidedTour.phase === 'home-select' &&
+      FEATURE_TOUR_ORDER[guidedTour.featureIndex] === '3d'
+    ) {
+      if (shape) setActive3DShape(shape);
+      setView('3d-viewer');
+      setGuidedTour((prev) =>
+        prev ? { ...prev, phase: 'feature-prompt-btn' } : null
+      );
+      return;
+    }
     runModeTransition(
       {
         title: 'Geometri 3D',
@@ -672,6 +783,19 @@ export default function App() {
   };
 
   const enterStudentMode = () => {
+    if (guidedTour?.phase === 'role-select') {
+      setPreviewData(null);
+      setTeacherUnlocked(false);
+      setRole('student');
+      setView('home');
+      setGuidedTour({
+        role: 'student',
+        phase: 'home-select',
+        featureIndex: 0,
+        roleStepIndex: 2,
+      });
+      return;
+    }
     runModeTransition(
       {
         title: 'Mode Siswa',
@@ -747,6 +871,18 @@ export default function App() {
 
   const requestTeacherMode = () => {
     if (teacherUnlocked) {
+      if (guidedTour?.phase === 'role-select') {
+        setPreviewData(null);
+        setRole('teacher');
+        setView('home');
+        setGuidedTour({
+          role: 'teacher',
+          phase: 'home-select',
+          featureIndex: 0,
+          roleStepIndex: 2,
+        });
+        return;
+      }
       runModeTransition(
         {
           title: 'Mode Guru',
@@ -763,12 +899,29 @@ export default function App() {
         }
       );
     } else {
+      if (guidedTour?.phase === 'role-select') {
+        setPendingGuidedTeacher(true);
+      }
       setPasswordModalOpen(true);
     }
   };
 
   const handleTeacherVerified = () => {
     setPasswordModalOpen(false);
+    if (pendingGuidedTeacher || guidedTour?.phase === 'role-select') {
+      setPendingGuidedTeacher(false);
+      setPreviewData(null);
+      setTeacherUnlocked(true);
+      setRole('teacher');
+      setView('home');
+      setGuidedTour({
+        role: 'teacher',
+        phase: 'home-select',
+        featureIndex: 0,
+        roleStepIndex: 2,
+      });
+      return;
+    }
     runModeTransition(
       {
         title: 'Mode Guru',
@@ -1016,8 +1169,92 @@ export default function App() {
     }));
   };
 
+  const getFolderKeysForSystem = (
+    sys: SystemMode,
+    sourceData: AppData = appData
+  ): string[] => {
+    if (sys === 'quiz') return Object.keys(sourceData.folders);
+    if (sys === 'treasure') return Object.keys(sourceData.treasureFolders);
+    if (sys === 'materials') return Object.keys(sourceData.materialFolders);
+    return Object.keys(sourceData.adventureFolders);
+  };
+
+  const enterFolderDirectly = (sys: SystemMode, name: string, isTeacherSetup: boolean) => {
+    setActiveFolder(name);
+    setAdventureTestReturn(false);
+    if (sys === 'materials') {
+      setMaterialEditMode(false);
+      setView('materials');
+      return;
+    }
+    if (isTeacherSetup) {
+      if (sys === 'quiz') setView('setup-edit-run');
+      else if (sys === 'treasure') setView('treasure-edit-run');
+      else setView('adventure-edit-run');
+    } else {
+      if (sys === 'quiz') setView('play-run');
+      else if (sys === 'treasure') setView('treasure-play-run');
+      else setView('adventure-play-run');
+    }
+  };
+
   const handleOpenFolder = (name: string) => {
     const isTeacherSetup = view === 'list-setup' && role === 'teacher';
+    const isStudentList = view === 'list-play';
+    if (
+      featureTutorial &&
+      featureTutorial.scope.kind === 'folder' &&
+      featureTutorial.scope.system === activeSystem &&
+      ((featureTutorial.role === 'teacher' && isTeacherSetup) ||
+        (featureTutorial.role === 'student' && isStudentList))
+    ) {
+      const folderCount = getFolderKeysForSystem(
+        activeSystem,
+        featureTutorial.role === 'teacher' ? appData : activeViewData
+      ).length;
+      const isGuidedInFeature = Boolean(
+        guidedTour && guidedTour.phase === 'in-feature'
+      );
+      const isLastTourFeature = Boolean(
+        isGuidedInFeature &&
+          guidedTour!.featureIndex === FEATURE_TOUR_ORDER.length - 1
+      );
+      const steps =
+        featureTutorial.role === 'teacher'
+          ? buildTeacherTutorialSteps(
+              activeSystem,
+              name,
+              false,
+              folderCount > 0,
+              { isGuidedTour: isGuidedInFeature, isLastTourFeature }
+            )
+          : buildStudentFolderTutorialSteps(
+              activeSystem,
+              name,
+              folderCount > 0,
+              { isGuidedTour: isGuidedInFeature, isLastTourFeature }
+            );
+      const insideIdx = steps.findIndex((s) => s.id === 'inside-1');
+      enterFolderDirectly(
+        activeSystem,
+        name,
+        featureTutorial.role === 'teacher'
+      );
+      if (insideIdx >= 0) {
+        setFeatureTutorial({
+          role: featureTutorial.role,
+          scope: {
+            kind: 'folder',
+            system: activeSystem,
+            targetFolder: name,
+            includeCreateModal: false,
+          },
+          stepIndex: insideIdx,
+        });
+      }
+      return;
+    }
+
     const folderAccentMap: Record<SystemMode, TransitionAccent> = {
       materials: 'materials',
       quiz: 'quiz',
@@ -1050,22 +1287,7 @@ export default function App() {
         variant: 'split-gate',
       },
       () => {
-        setActiveFolder(name);
-        setAdventureTestReturn(false);
-        if (activeSystem === 'materials') {
-          setMaterialEditMode(false);
-          setView('materials');
-          return;
-        }
-        if (isTeacherSetup) {
-          if (activeSystem === 'quiz') setView('setup-edit-run');
-          else if (activeSystem === 'treasure') setView('treasure-edit-run');
-          else setView('adventure-edit-run');
-        } else {
-          if (activeSystem === 'quiz') setView('play-run');
-          else if (activeSystem === 'treasure') setView('treasure-play-run');
-          else setView('adventure-play-run');
-        }
+        enterFolderDirectly(activeSystem, name, isTeacherSetup);
       }
     );
   };
@@ -1179,6 +1401,534 @@ export default function App() {
   const displayTreasureCount = Object.keys(activeViewData.treasureFolders).length;
   const displayAdventureCount = Object.keys(activeViewData.adventureFolders).length;
 
+  // Cancel stale feature/guided tutorial if the user navigates out unexpectedly
+  useEffect(() => {
+    if (featureTutorial) {
+      const expectedRole: UserRole = featureTutorial.role;
+      const validFolderViews: ViewState[] =
+        featureTutorial.role === 'teacher'
+          ? [
+              'list-setup',
+              'setup-edit-run',
+              'treasure-edit-run',
+              'adventure-edit-run',
+              'materials',
+            ]
+          : [
+              'list-play',
+              'play-run',
+              'treasure-play-run',
+              'adventure-play-run',
+              'materials',
+            ];
+      const validView =
+        featureTutorial.scope.kind === 'spin'
+          ? view === 'spin'
+          : featureTutorial.scope.kind === '3d'
+            ? view === '3d-viewer'
+            : validFolderViews.includes(view);
+
+      if (role !== expectedRole || !validView) {
+        setFeatureTutorial(null);
+      }
+    }
+  }, [featureTutorial, role, view]);
+
+  useEffect(() => {
+    if (!guidedTour) return;
+    if (guidedTour.phase === 'role-select' || guidedTour.phase === 'celebrate') {
+      if (role !== 'select') {
+        setGuidedTour(null);
+      }
+      return;
+    }
+    if (role !== guidedTour.role) {
+      setGuidedTour(null);
+      return;
+    }
+    if (guidedTour.phase === 'home-select' && view !== 'home') {
+      setGuidedTour(null);
+      return;
+    }
+    if (guidedTour.phase === 'feature-prompt-btn') {
+      const featKey = FEATURE_TOUR_ORDER[guidedTour.featureIndex];
+      const expectedListView: ViewState =
+        guidedTour.role === 'teacher' ? 'list-setup' : 'list-play';
+      const matchesFeatureScreen =
+        featKey === 'spin'
+          ? view === 'spin'
+          : featKey === '3d'
+            ? view === '3d-viewer'
+            : view === expectedListView && activeSystem === featKey;
+      if (!matchesFeatureScreen) {
+        setGuidedTour(null);
+      }
+    }
+  }, [guidedTour, role, view, activeSystem]);
+
+  const isQuizTutorialActive = Boolean(
+    featureTutorial &&
+      featureTutorial.role === 'student' &&
+      featureTutorial.scope.kind === 'folder' &&
+      featureTutorial.scope.system === 'quiz' &&
+      view === 'play-run'
+  );
+
+  const isGuidedInFeature = Boolean(
+    guidedTour && guidedTour.phase === 'in-feature'
+  );
+  const isLastGuidedFeature = Boolean(
+    guidedTour && guidedTour.featureIndex === FEATURE_TOUR_ORDER.length - 1
+  );
+
+  const featureTutorialSourceData =
+    featureTutorial?.role === 'teacher' ? appData : activeViewData;
+  const tutorialFolderKeys =
+    featureTutorial && featureTutorial.scope.kind === 'folder'
+      ? getFolderKeysForSystem(
+          featureTutorial.scope.system,
+          featureTutorialSourceData
+        )
+      : [];
+
+  let activeTutorialStepsList: TeacherTutorialStepDef[] = [];
+  let activeTutorialStepIdx = 0;
+
+  if (featureTutorial) {
+    if (featureTutorial.scope.kind === 'folder') {
+      const targetName =
+        featureTutorial.scope.targetFolder || tutorialFolderKeys[0] || '';
+      activeTutorialStepsList =
+        featureTutorial.role === 'teacher'
+          ? buildTeacherTutorialSteps(
+              featureTutorial.scope.system,
+              targetName,
+              featureTutorial.scope.includeCreateModal,
+              tutorialFolderKeys.length > 0,
+              {
+                isGuidedTour: isGuidedInFeature,
+                isLastTourFeature: isLastGuidedFeature,
+              }
+            )
+          : buildStudentFolderTutorialSteps(
+              featureTutorial.scope.system,
+              targetName,
+              tutorialFolderKeys.length > 0,
+              {
+                isGuidedTour: isGuidedInFeature,
+                isLastTourFeature: isLastGuidedFeature,
+              }
+            );
+    } else if (featureTutorial.scope.kind === 'spin') {
+      activeTutorialStepsList = buildSpinTutorialSteps(
+        true,
+        featureTutorial.role,
+        {
+          isGuidedTour: isGuidedInFeature,
+          isLastTourFeature: isLastGuidedFeature,
+        }
+      );
+    } else {
+      activeTutorialStepsList = build3DTutorialSteps(featureTutorial.role, {
+        isGuidedTour: isGuidedInFeature,
+      });
+    }
+    activeTutorialStepIdx = Math.min(
+      featureTutorial.stepIndex,
+      Math.max(0, activeTutorialStepsList.length - 1)
+    );
+  } else if (guidedTour) {
+    if (guidedTour.phase === 'role-select') {
+      activeTutorialStepsList = buildRoleSelectTutorialSteps();
+      activeTutorialStepIdx = Math.min(
+        guidedTour.roleStepIndex,
+        activeTutorialStepsList.length - 1
+      );
+    } else if (guidedTour.phase === 'home-select' && guidedTour.role) {
+      activeTutorialStepsList = [
+        buildHomeFeatureSelectStep(
+          guidedTour.role,
+          FEATURE_TOUR_ORDER[guidedTour.featureIndex],
+          guidedTour.featureIndex
+        ),
+      ];
+      activeTutorialStepIdx = 0;
+    } else if (guidedTour.phase === 'feature-prompt-btn' && guidedTour.role) {
+      activeTutorialStepsList = [
+        buildFeatureButtonPromptStep(
+          guidedTour.role,
+          FEATURE_TOUR_ORDER[guidedTour.featureIndex],
+          guidedTour.featureIndex
+        ),
+      ];
+      activeTutorialStepIdx = 0;
+    } else if (guidedTour.phase === 'celebrate') {
+      activeTutorialStepsList = [
+        buildTourCompleteCelebrationStep(guidedTour.role ?? 'student'),
+      ];
+      activeTutorialStepIdx = 0;
+    }
+  }
+
+  const activeTutorialStep: TeacherTutorialStepDef | null =
+    activeTutorialStepsList.length > 0
+      ? activeTutorialStepsList[activeTutorialStepIdx]
+      : null;
+
+  const startInitialGuidedTour = () => {
+    setFeatureTutorial(null);
+    setPendingGuidedTeacher(false);
+    setGuidedTour({
+      role: null,
+      phase: 'role-select',
+      featureIndex: 0,
+      roleStepIndex: 0,
+    });
+  };
+
+  const selectRoleFromTour = (chosenRole: 'student' | 'teacher') => {
+    if (chosenRole === 'student') {
+      enterStudentMode();
+    } else {
+      requestTeacherMode();
+    }
+  };
+
+  const launchTourFeatureScreen = (
+    tourRole: 'teacher' | 'student',
+    featKey: FeatureTourKey
+  ) => {
+    if (featKey === 'spin') {
+      setView('spin');
+    } else if (featKey === '3d') {
+      setView('3d-viewer');
+    } else {
+      setActiveSystem(featKey);
+      setView(tourRole === 'teacher' ? 'list-setup' : 'list-play');
+    }
+    setGuidedTour((prev) =>
+      prev ? { ...prev, phase: 'feature-prompt-btn' } : null
+    );
+  };
+
+  const startFeatureTutorialForCurrentContext = () => {
+    const tourRole: 'teacher' | 'student' =
+      role === 'teacher' ? 'teacher' : 'student';
+
+    if (view === 'spin') {
+      setFeatureTutorial({
+        role: tourRole,
+        scope: { kind: 'spin' },
+        stepIndex: 0,
+      });
+    } else if (view === '3d-viewer') {
+      setFeatureTutorial({
+        role: tourRole,
+        scope: { kind: '3d' },
+        stepIndex: 0,
+      });
+    } else if (view === 'list-setup' || view === 'list-play') {
+      const source = tourRole === 'teacher' ? appData : activeViewData;
+      const existingKeys = getFolderKeysForSystem(activeSystem, source);
+      setFeatureTutorial({
+        role: tourRole,
+        scope: {
+          kind: 'folder',
+          system: activeSystem,
+          targetFolder: existingKeys[0] || '',
+          includeCreateModal: false,
+        },
+        stepIndex: 0,
+      });
+    } else {
+      return;
+    }
+
+    if (guidedTour && guidedTour.phase === 'feature-prompt-btn') {
+      setGuidedTour((prev) => (prev ? { ...prev, phase: 'in-feature' } : null));
+    }
+  };
+
+  const handleTutorialAction = (
+    action: 'opened-create' | 'created-folder' | 'opened-more' | 'canceled-create',
+    folderName?: string
+  ) => {
+    if (
+      !featureTutorial ||
+      featureTutorial.role !== 'teacher' ||
+      featureTutorial.scope.kind !== 'folder'
+    ) {
+      return;
+    }
+    const scope = featureTutorial.scope;
+    const isGuidedTourNow = Boolean(
+      guidedTour && guidedTour.phase === 'in-feature'
+    );
+    const isLastTourNow = Boolean(
+      isGuidedTourNow && guidedTour!.featureIndex === FEATURE_TOUR_ORDER.length - 1
+    );
+
+    if (action === 'opened-create') {
+      const nextSteps = buildTeacherTutorialSteps(
+        scope.system,
+        scope.targetFolder,
+        true,
+        getFolderKeysForSystem(scope.system).length > 0,
+        { isGuidedTour: isGuidedTourNow, isLastTourFeature: isLastTourNow }
+      );
+      const modalIdx = nextSteps.findIndex((s) => s.id === 'fb-create-modal');
+      setFeatureTutorial({
+        role: 'teacher',
+        scope: { ...scope, includeCreateModal: true },
+        stepIndex: modalIdx >= 0 ? modalIdx : 1,
+      });
+    } else if (action === 'canceled-create') {
+      setFeatureTutorial({
+        role: 'teacher',
+        scope: { ...scope, includeCreateModal: false },
+        stepIndex: 0,
+      });
+    } else if (action === 'created-folder' && folderName) {
+      const nextSteps = buildTeacherTutorialSteps(
+        scope.system,
+        folderName,
+        false,
+        true,
+        { isGuidedTour: isGuidedTourNow, isLastTourFeature: isLastTourNow }
+      );
+      const moreBtnIdx = nextSteps.findIndex((s) => s.id === 'fb-more-btn');
+      setFeatureTutorial({
+        role: 'teacher',
+        scope: { ...scope, targetFolder: folderName, includeCreateModal: false },
+        stepIndex: moreBtnIdx >= 0 ? moreBtnIdx : 1,
+      });
+    } else if (action === 'opened-more') {
+      const chosen = folderName || scope.targetFolder;
+      const nextSteps = buildTeacherTutorialSteps(
+        scope.system,
+        chosen,
+        scope.includeCreateModal,
+        true,
+        { isGuidedTour: isGuidedTourNow, isLastTourFeature: isLastTourNow }
+      );
+      const menuIdx = nextSteps.findIndex((s) => s.id === 'fb-more-menu');
+      setFeatureTutorial({
+        role: 'teacher',
+        scope: { ...scope, targetFolder: chosen },
+        stepIndex: menuIdx >= 0 ? menuIdx : featureTutorial.stepIndex + 1,
+      });
+    }
+  };
+
+  const closeAllTutorials = () => {
+    const wasStudentQuiz = isQuizTutorialActive;
+    setFeatureTutorial(null);
+    setGuidedTour(null);
+    setPendingGuidedTeacher(false);
+    if (wasStudentQuiz) {
+      setView('list-play');
+    }
+  };
+
+  const advanceGuidedTourAfterFeature = () => {
+    setFeatureTutorial(null);
+    if (!guidedTour || !guidedTour.role) return;
+
+    const nextFeatIdx = guidedTour.featureIndex + 1;
+    if (nextFeatIdx < FEATURE_TOUR_ORDER.length) {
+      setAdventureTestReturn(false);
+      setView('home');
+      setGuidedTour({
+        ...guidedTour,
+        phase: 'home-select',
+        featureIndex: nextFeatIdx,
+      });
+    } else {
+      const completedRole = guidedTour.role;
+      setPreviewData(null);
+      setTeacherUnlocked(false);
+      setAdventureTestReturn(false);
+      setRole('select');
+      setView('home');
+      setGuidedTour({
+        role: completedRole,
+        phase: 'celebrate',
+        featureIndex: FEATURE_TOUR_ORDER.length - 1,
+        roleStepIndex: 0,
+      });
+    }
+  };
+
+  const handleTutorialPrev = () => {
+    if (!activeTutorialStep) return;
+
+    if (featureTutorial) {
+      if (featureTutorial.stepIndex === 0) {
+        if (guidedTour && guidedTour.phase === 'in-feature') {
+          setFeatureTutorial(null);
+          setGuidedTour({ ...guidedTour, phase: 'feature-prompt-btn' });
+        }
+        return;
+      }
+      const prevIdx = Math.max(0, featureTutorial.stepIndex - 1);
+      const prevStep = activeTutorialStepsList[prevIdx];
+      if (
+        featureTutorial.scope.kind === 'folder' &&
+        activeTutorialStep.viewScope === 'inside-folder' &&
+        prevStep?.viewScope === 'folder-browser'
+      ) {
+        setView(featureTutorial.role === 'teacher' ? 'list-setup' : 'list-play');
+      }
+      setFeatureTutorial({
+        ...featureTutorial,
+        stepIndex: prevIdx,
+      });
+      return;
+    }
+
+    if (guidedTour) {
+      if (guidedTour.phase === 'role-select') {
+        setGuidedTour({
+          ...guidedTour,
+          roleStepIndex: Math.max(0, guidedTour.roleStepIndex - 1),
+        });
+      } else if (guidedTour.phase === 'feature-prompt-btn') {
+        setAdventureTestReturn(false);
+        setView('home');
+        setGuidedTour({ ...guidedTour, phase: 'home-select' });
+      }
+    }
+  };
+
+  const handleTutorialNext = () => {
+    if (!activeTutorialStep) return;
+
+    if (featureTutorial) {
+      if (featureTutorial.scope.kind === 'folder') {
+        const scope = featureTutorial.scope;
+
+        // Teacher Step 1 / 1b: ensure an example folder exists before Step 2
+        if (
+          featureTutorial.role === 'teacher' &&
+          (activeTutorialStep.id === 'fb-create' ||
+            activeTutorialStep.id === 'fb-create-modal')
+        ) {
+          const existing = getFolderKeysForSystem(scope.system);
+          let chosenFolder = scope.targetFolder || existing[0] || '';
+          if (!chosenFolder || activeTutorialStep.id === 'fb-create-modal') {
+            const baseDataset =
+              scope.system === 'quiz'
+                ? appData.folders
+                : scope.system === 'treasure'
+                  ? appData.treasureFolders
+                  : scope.system === 'materials'
+                    ? appData.materialFolders
+                    : appData.adventureFolders;
+            const exampleName =
+              existing.length === 0
+                ? 'Contoh Paket Belajar'
+                : makeUniqueFolderName('Contoh Paket Belajar', baseDataset, 'Tutorial');
+            if (existing.length === 0 || activeTutorialStep.id === 'fb-create-modal') {
+              handleCreateFolder(exampleName);
+              chosenFolder = exampleName;
+            } else {
+              chosenFolder = existing[0];
+            }
+          }
+          const nextSteps = buildTeacherTutorialSteps(
+            scope.system,
+            chosenFolder,
+            false,
+            true,
+            {
+              isGuidedTour: isGuidedInFeature,
+              isLastTourFeature: isLastGuidedFeature,
+            }
+          );
+          const moreBtnIdx = nextSteps.findIndex((s) => s.id === 'fb-more-btn');
+          setFeatureTutorial({
+            role: 'teacher',
+            scope: { ...scope, targetFolder: chosenFolder, includeCreateModal: false },
+            stepIndex: moreBtnIdx >= 0 ? moreBtnIdx : 1,
+          });
+          return;
+        }
+
+        // Guru OR Siswa Step (fb-open-folder): enter folder cleanly to show inside features
+        if (activeTutorialStep.id === 'fb-open-folder') {
+          const source =
+            featureTutorial.role === 'teacher' ? appData : activeViewData;
+          const existing = getFolderKeysForSystem(scope.system, source);
+          const chosen =
+            (scope.targetFolder && existing.includes(scope.targetFolder)
+              ? scope.targetFolder
+              : existing[0]) || '';
+          if (chosen) {
+            enterFolderDirectly(
+              scope.system,
+              chosen,
+              featureTutorial.role === 'teacher'
+            );
+            setFeatureTutorial({
+              role: featureTutorial.role,
+              scope: { ...scope, targetFolder: chosen },
+              stepIndex: Math.min(
+                featureTutorial.stepIndex + 1,
+                activeTutorialStepsList.length - 1
+              ),
+            });
+            return;
+          }
+        }
+      }
+
+      if (featureTutorial.stepIndex >= activeTutorialStepsList.length - 1) {
+        if (guidedTour && guidedTour.phase === 'in-feature') {
+          advanceGuidedTourAfterFeature();
+        } else {
+          const wasStudentQuiz = isQuizTutorialActive;
+          setFeatureTutorial(null);
+          if (wasStudentQuiz) {
+            setView('list-play');
+          }
+        }
+        return;
+      }
+
+      setFeatureTutorial({
+        ...featureTutorial,
+        stepIndex: featureTutorial.stepIndex + 1,
+      });
+      return;
+    }
+
+    if (guidedTour) {
+      if (guidedTour.phase === 'role-select') {
+        if (guidedTour.roleStepIndex < activeTutorialStepsList.length - 1) {
+          setGuidedTour({
+            ...guidedTour,
+            roleStepIndex: guidedTour.roleStepIndex + 1,
+          });
+        }
+        return;
+      }
+      if (guidedTour.phase === 'home-select' && guidedTour.role) {
+        launchTourFeatureScreen(
+          guidedTour.role,
+          FEATURE_TOUR_ORDER[guidedTour.featureIndex]
+        );
+        return;
+      }
+      if (guidedTour.phase === 'feature-prompt-btn') {
+        startFeatureTutorialForCurrentContext();
+        return;
+      }
+      if (guidedTour.phase === 'celebrate') {
+        setGuidedTour(null);
+      }
+    }
+  };
+
   if (!storageReady) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center math-grid-bg px-4 text-center">
@@ -1197,7 +1947,10 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col math-grid-bg text-slate-800 overflow-x-clip">
       {/* Top Bar */}
-      <header className="app-header sticky top-0 z-40 flex h-12 sm:h-14 items-center justify-between gap-2 sm:gap-6 bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 px-3 sm:px-6 text-white shadow-sm">
+      <header
+        ref={headerRef}
+        className="app-header sticky top-0 z-40 flex h-12 sm:h-14 items-center justify-between gap-2 sm:gap-4 lg:gap-6 bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 px-3 sm:px-6 text-white shadow-sm"
+      >
         <button
           type="button"
           onClick={() => {
@@ -1210,7 +1963,7 @@ export default function App() {
         </button>
 
         {role !== 'select' ? (
-          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold text-white/90">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-sm font-semibold text-white/90">
             <button
               type="button"
               onClick={() => openModule('materials', isTeacher ? 'setup' : 'play')}
@@ -1287,26 +2040,35 @@ export default function App() {
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-2 overflow-x-auto touch-pan-x">
           <PWAInstallButton />
 
           {isStudent && view !== 'home' && (
             <>
-              <button
-                type="button"
-                onClick={goBack}
-                className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Kembali</span>
-              </button>
+              {(view === 'play-run' ||
+                view === 'treasure-play-run' ||
+                view === 'adventure-play-run' ||
+                view === 'materials') && (
+                <button
+                  type="button"
+                  onClick={goBack}
+                  title="Kembali ke tampilan folder"
+                  className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Kembali ke Folder</span>
+                  <span className="sm:hidden">Folder</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setView('home')}
+                title="Kembali ke Menu Siswa"
                 className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-2.5 sm:px-3 py-1.5 text-xs font-bold text-sky-700 shadow-sm hover:bg-sky-50 whitespace-nowrap shrink-0"
               >
                 <Home className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Menu Siswa</span>
+                <span className="sm:hidden">Menu</span>
               </button>
               {teacherUnlocked && (
                 <button
@@ -1336,21 +2098,45 @@ export default function App() {
 
           {isTeacher && view !== 'home' && (
             <>
-              <button
-                type="button"
-                onClick={goBack}
-                className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Kembali</span>
-              </button>
+              {(view === 'play-run' ||
+                view === 'treasure-play-run' ||
+                view === 'adventure-play-run' ||
+                view === 'materials' ||
+                view === 'setup-edit-run' ||
+                view === 'treasure-edit-run' ||
+                view === 'adventure-edit-run') && (
+                <button
+                  type="button"
+                  onClick={goBack}
+                  title={
+                    view === 'adventure-play-run' && adventureTestReturn
+                      ? 'Kembali ke editor peta petualangan'
+                      : 'Kembali ke tampilan folder'
+                  }
+                  className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {view === 'adventure-play-run' && adventureTestReturn
+                      ? 'Kembali ke Editor'
+                      : 'Kembali ke Folder'}
+                  </span>
+                  <span className="sm:hidden">
+                    {view === 'adventure-play-run' && adventureTestReturn
+                      ? 'Editor'
+                      : 'Folder'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setView('home')}
+                title="Kembali ke Menu Guru"
                 className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-2.5 sm:px-3 py-1.5 text-xs font-bold text-orange-600 shadow-sm hover:bg-orange-50 whitespace-nowrap shrink-0"
               >
                 <Home className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Menu Guru</span>
+                <span className="sm:hidden">Menu</span>
               </button>
             </>
           )}
@@ -1367,17 +2153,19 @@ export default function App() {
             </button>
           )}
 
-          {role !== 'select' && (
-            <button
-              type="button"
-              onClick={goToInitialDashboard}
-              title="Kembali ke Dashboard Awal (Pilih Guru / Siswa)"
-              className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Dashboard</span>
-            </button>
-          )}
+          {role !== 'select' &&
+            view === 'home' &&
+            !(isStudent && teacherUnlocked) && (
+              <button
+                type="button"
+                onClick={goToInitialDashboard}
+                title="Kembali ke Dashboard Awal (Pilih Guru / Siswa)"
+                className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Dashboard</span>
+              </button>
+            )}
 
           {!(
             isStudent &&
@@ -1413,19 +2201,22 @@ export default function App() {
         </div>
       </header>
 
-      {/* Student Exam Focus Lock strictly for Student Interactive Quiz */}
-      <ExamFocusGuard
-        active={
-          isStudent &&
-          view === 'play-run' &&
-          Boolean(activeViewData.folders[activeFolder])
-        }
-        folderName={activeFolder}
-        expectedPassword={activeViewData.teacherPassword}
-        isTeacherPreview={teacherUnlocked}
-        onExitExam={() => setView('list-play')}
-        onReturnToTeacher={teacherUnlocked ? returnToTeacherMode : undefined}
-      />
+      {/* Student Exam Focus Lock strictly for Student Interactive Quiz (disabled during Quiz Tutorial preview) */}
+      {isStudent &&
+        view === 'play-run' &&
+        !isQuizTutorialActive &&
+        Boolean(activeViewData.folders[activeFolder]) && (
+          <ExamFocusGuard
+            active={true}
+            folderName={activeFolder}
+            expectedPassword={activeViewData.teacherPassword}
+            isTeacherPreview={teacherUnlocked}
+            onExitExam={() => setView('list-play')}
+            onReturnToTeacher={
+              teacherUnlocked ? returnToTeacherMode : undefined
+            }
+          />
+        )}
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col">
@@ -1440,6 +2231,7 @@ export default function App() {
             onBackupNow={() => void handleBackupNow()}
             onOpenRestore={handleOpenRestore}
             onDownloadHtmlApp={handleDownloadHtmlApp}
+            onStartTutorial={startInitialGuidedTour}
           />
         )}
 
@@ -1488,6 +2280,7 @@ export default function App() {
               {/* 1. Materi Bangun Ruang */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-materials"
                 onClick={() => openModule('materials', 'play')}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-sky-300/80 bg-gradient-to-br from-sky-50 via-blue-50/95 to-cyan-100/85 p-5 text-left shadow-sm hover:border-sky-400"
               >
@@ -1518,6 +2311,7 @@ export default function App() {
               {/* 2. Kuis Interaktif */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-quiz"
                 onClick={() => openModule('quiz', 'play')}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-emerald-300/80 bg-gradient-to-br from-emerald-50 via-teal-50/95 to-green-100/85 p-5 text-left shadow-sm hover:border-emerald-400"
               >
@@ -1548,6 +2342,7 @@ export default function App() {
               {/* 3. Peta Petualangan */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-adventure"
                 onClick={() => openModule('adventure', 'play')}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-orange-300/80 bg-gradient-to-br from-orange-50 via-amber-50/95 to-yellow-100/85 p-5 text-left shadow-sm hover:border-orange-400"
               >
@@ -1578,6 +2373,7 @@ export default function App() {
               {/* 4. Harta Karun */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-treasure"
                 onClick={() => openModule('treasure', 'play')}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-purple-300/80 bg-gradient-to-br from-purple-50 via-fuchsia-50/90 to-violet-100/85 p-5 text-left shadow-sm hover:border-purple-400"
               >
@@ -1608,6 +2404,7 @@ export default function App() {
               {/* 5. Spin Game */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-spin"
                 onClick={openSpinMode}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-indigo-300/80 bg-gradient-to-br from-indigo-50 via-blue-50/95 to-sky-100/85 p-5 text-left shadow-sm hover:border-indigo-400"
               >
@@ -1638,6 +2435,7 @@ export default function App() {
               {/* 6. Geometri 3D */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-3d"
                 onClick={() => open3DMode()}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50 via-yellow-50/90 to-orange-100/85 p-5 text-left shadow-sm hover:border-amber-400"
               >
@@ -1745,6 +2543,7 @@ export default function App() {
                 <div className="mt-4">
                   <button
                     type="button"
+                    data-tutorial-id="tutorial-home-feat-materials"
                     onClick={() => openModule('materials', 'setup')}
                     className="feature-pop-sm inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700"
                   >
@@ -1777,6 +2576,7 @@ export default function App() {
                 <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
+                    data-tutorial-id="tutorial-home-feat-quiz"
                     onClick={() => openModule('quiz', 'setup')}
                     className="feature-pop-sm inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
                   >
@@ -1817,6 +2617,7 @@ export default function App() {
                 <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
+                    data-tutorial-id="tutorial-home-feat-adventure"
                     onClick={() => openModule('adventure', 'setup')}
                     className="feature-pop-sm inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-orange-700"
                   >
@@ -1857,6 +2658,7 @@ export default function App() {
                 <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
+                    data-tutorial-id="tutorial-home-feat-treasure"
                     onClick={() => openModule('treasure', 'setup')}
                     className="feature-pop-sm inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-violet-700"
                   >
@@ -1877,6 +2679,7 @@ export default function App() {
               {/* 5. Spin Game */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-spin"
                 onClick={openSpinMode}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-indigo-300/80 bg-gradient-to-br from-indigo-50 via-blue-50/95 to-sky-100/85 p-5 text-left shadow-sm hover:border-indigo-400"
               >
@@ -1907,6 +2710,7 @@ export default function App() {
               {/* 6. Geometri 3D */}
               <button
                 type="button"
+                data-tutorial-id="tutorial-home-feat-3d"
                 onClick={() => open3DMode()}
                 className="feature-pop group flex flex-col justify-between rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50 via-yellow-50/90 to-orange-100/85 p-5 text-left shadow-sm hover:border-amber-400"
               >
@@ -1957,6 +2761,27 @@ export default function App() {
             onSaveAdventureConfig={handleSaveAdventureConfig}
             onShowAlert={showAlert}
             onLoadSample={isTeacher ? handleLoadSample : undefined}
+            onStartTutorial={
+              (isTeacher && view === 'list-setup') ||
+              (isStudent && view === 'list-play')
+                ? startFeatureTutorialForCurrentContext
+                : undefined
+            }
+            tutorialStage={
+              featureTutorial &&
+              featureTutorial.scope.kind === 'folder' &&
+              featureTutorial.scope.system === activeSystem &&
+              ((featureTutorial.role === 'teacher' && view === 'list-setup') ||
+                (featureTutorial.role === 'student' && view === 'list-play'))
+                ? activeTutorialStep?.fbStage ?? null
+                : null
+            }
+            tutorialFolderName={
+              featureTutorial?.scope.kind === 'folder'
+                ? featureTutorial.scope.targetFolder
+                : undefined
+            }
+            onTutorialAction={handleTutorialAction}
           />
         )}
 
@@ -2017,6 +2842,13 @@ export default function App() {
               folderName={activeFolder}
               folder={appData.adventureFolders[activeFolder]}
               spinList={appData.spinList}
+              tutorialTab={
+                featureTutorial?.role === 'teacher' &&
+                featureTutorial.scope.kind === 'folder' &&
+                featureTutorial.scope.system === 'adventure'
+                  ? activeTutorialStep?.adventureTab ?? null
+                  : null
+              }
               onUpdateFolder={handleUpdateAdventureFolder}
               onDone={() => setView('list-setup')}
               onTestPlay={() => {
@@ -2071,6 +2903,7 @@ export default function App() {
             canEdit={true}
             spinList={activeViewData.spinList}
             historyList={activeViewData.historyList}
+            onStartTutorial={startFeatureTutorialForCurrentContext}
             onUpdateSpinList={(list) => {
               if (isStudentPreview) {
                 setPreviewData((prev) => ({
@@ -2137,7 +2970,13 @@ export default function App() {
           )}
 
         {role !== 'select' && view === '3d-viewer' && (
-          <Geometry3DView initialShape={active3DShape} />
+          <Geometry3DView
+            initialShape={active3DShape}
+            onStartTutorial={startFeatureTutorialForCurrentContext}
+            tutorialForceExpandDock={Boolean(
+              activeTutorialStep?.targetId === 'tutorial-3d-dock'
+            )}
+          />
         )}
       </main>
 
@@ -2172,7 +3011,10 @@ export default function App() {
         open={passwordModalOpen}
         expectedPassword={appData.teacherPassword}
         onSuccess={handleTeacherVerified}
-        onCancel={() => setPasswordModalOpen(false)}
+        onCancel={() => {
+          setPasswordModalOpen(false);
+          setPendingGuidedTeacher(false);
+        }}
       />
 
       <ChangePasswordModal
@@ -2232,6 +3074,68 @@ export default function App() {
         transition={modeTransition}
         onSkip={skipModeTransition}
       />
+
+      {(() => {
+        const isRoleChooseStep =
+          !featureTutorial &&
+          guidedTour?.phase === 'role-select' &&
+          activeTutorialStep?.id === 'role-choose';
+        const tourChoiceButtons: TutorialChoiceButton[] | undefined = isRoleChooseStep
+          ? [
+              {
+                label: 'Pilih Mode Siswa',
+                tone: 'emerald',
+                onClick: () => selectRoleFromTour('student'),
+              },
+              {
+                label: 'Pilih Mode Guru',
+                tone: 'orange',
+                onClick: () => selectRoleFromTour('teacher'),
+              },
+            ]
+          : undefined;
+        const avatarIsTeacher = featureTutorial
+          ? featureTutorial.role === 'teacher'
+          : guidedTour?.phase === 'role-select'
+            ? activeTutorialStep?.id !== 'role-student'
+            : guidedTour?.role === 'teacher';
+        const canGoPrev = featureTutorial
+          ? featureTutorial.stepIndex > 0 ||
+            Boolean(guidedTour && guidedTour.phase === 'in-feature')
+          : guidedTour?.phase === 'role-select'
+            ? guidedTour.roleStepIndex > 0
+            : guidedTour?.phase === 'feature-prompt-btn';
+
+        return (
+          <TeacherTutorialOverlay
+            open={Boolean(
+              activeTutorialStep && !passwordModalOpen && !alertState.open
+            )}
+            stepNumber={activeTutorialStepIdx + 1}
+            totalSteps={activeTutorialStepsList.length}
+            targetId={activeTutorialStep?.targetId ?? null}
+            allowSpotlightInteraction={Boolean(
+              activeTutorialStep?.allowSpotlightInteraction
+            )}
+            allowModalPassthrough={Boolean(
+              activeTutorialStep?.allowModalPassthrough
+            )}
+            isTeacherAvatar={avatarIsTeacher}
+            celebrationBanner={Boolean(activeTutorialStep?.celebrationBanner)}
+            kicker={activeTutorialStep?.kicker ?? ''}
+            title={activeTutorialStep?.title ?? ''}
+            description={activeTutorialStep?.description ?? ''}
+            bullets={activeTutorialStep?.bullets}
+            featureOverview={activeTutorialStep?.featureOverview}
+            nextLabel={activeTutorialStep?.nextLabel ?? 'Lanjutkan'}
+            choiceButtons={tourChoiceButtons}
+            canPrev={canGoPrev}
+            onPrev={handleTutorialPrev}
+            onNext={handleTutorialNext}
+            onClose={closeAllTutorials}
+          />
+        );
+      })()}
     </div>
   );
 }

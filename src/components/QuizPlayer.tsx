@@ -754,7 +754,7 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
           </div>
 
           {/* Question Navigator Numbers */}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div data-tutorial-id={p === 1 ? 'tutorial-quiz-nav' : undefined} className="mt-3 flex flex-wrap gap-2">
             {questions.map((_, idx) => {
               const isActive = idx === step;
               const ans = userAnswers[p][idx];
@@ -792,6 +792,7 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
 
           {/* Question Prompt Stage */}
           <div
+            data-tutorial-id={p === 1 ? 'tutorial-quiz-stage' : undefined}
             className={`mt-4 rounded-2xl border p-4 sm:p-5 bg-white/85 ${
               isP2 ? 'border-orange-200/90' : 'border-emerald-200/90'
             }`}
@@ -965,7 +966,10 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
       }`}
     >
       {/* Quiz Stage Header */}
-      <div className="mb-3 sm:mb-4 flex items-center justify-between gap-2.5 sm:gap-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-md">
+      <div
+        data-tutorial-id="tutorial-quiz-header"
+        className="mb-3 sm:mb-4 flex items-center justify-between gap-2.5 sm:gap-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-md"
+      >
         <div className="flex min-w-0 items-center gap-3.5">
           <HeaderCubeMotif />
           <div className="min-w-0">

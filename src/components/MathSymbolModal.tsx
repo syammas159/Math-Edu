@@ -42,7 +42,7 @@ export const MathSymbolModal: React.FC<MathSymbolModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+      <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 pb-3">
           <div>
             <h2 className="text-base font-extrabold text-slate-900">Pilih Simbol Matematika</h2>

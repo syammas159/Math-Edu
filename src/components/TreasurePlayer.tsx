@@ -328,7 +328,10 @@ export const TreasurePlayer: React.FC<TreasurePlayerProps> = ({
     <div className="mx-auto w-full max-w-5xl px-3 sm:px-4 pt-3 pb-16 sm:py-6">
       <div className="overflow-hidden rounded-2xl border border-purple-300/80 bg-gradient-to-b from-purple-50/95 via-violet-50/90 to-indigo-100/80 shadow-sm">
         {/* Banner Header */}
-        <div className="bg-gradient-to-r from-purple-500 to-violet-600 px-5 py-4 sm:px-6 sm:py-5 text-white">
+        <div
+          data-tutorial-id="tutorial-treasure-banner"
+          className="bg-gradient-to-r from-purple-500 to-violet-600 px-5 py-4 sm:px-6 sm:py-5 text-white"
+        >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3.5 min-w-0">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white">
@@ -428,7 +431,10 @@ export const TreasurePlayer: React.FC<TreasurePlayerProps> = ({
           )}
 
           {/* Treasure Chest Grid */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div
+            data-tutorial-id="tutorial-treasure-grid"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {boxes.map((box, idx) => {
               const isOpen = opened[idx];
               const isInline = mode === '2' && inlineActive[idx] && !isOpen;
@@ -600,7 +606,7 @@ export const TreasurePlayer: React.FC<TreasurePlayerProps> = ({
         >
           <form
             onSubmit={checkMode1Answer}
-            className="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
           >
             <div className="bg-gradient-to-r from-purple-500 to-violet-600 px-5 py-4 text-center text-white">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white/20 text-white">

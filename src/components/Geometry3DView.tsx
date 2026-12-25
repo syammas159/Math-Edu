@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Eye,
   Hand,
+  HelpCircle,
   Layers,
   LayoutGrid,
   Maximize2,
@@ -306,10 +307,14 @@ type ViewVariant = 'original' | NetPatternId;
 
 interface Geometry3DViewProps {
   initialShape?: ShapeType;
+  onStartTutorial?: () => void;
+  tutorialForceExpandDock?: boolean;
 }
 
 export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
   initialShape = 'kubus',
+  onStartTutorial,
+  tutorialForceExpandDock = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
@@ -325,6 +330,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
   const [netGalleryOpen, setNetGalleryOpen] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [highlightedCount, setHighlightedCount] = useState(0);
+  const [isCompactHeight, setIsCompactHeight] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight <= 520 : false
+  );
 
   const modeRef = useRef(mode3D);
   modeRef.current = mode3D;
@@ -349,7 +357,6 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
   const rigRef = useRef<BuiltNetRig | null>(null);
   const requestRenderRef = useRef<() => void>(() => {});
   const lastUiSyncRef = useRef<number>(0);
-  const pendingInitialUnfoldRef = useRef<number>(0);
 
   // When shape changes, keep original mode if active; otherwise reset to pola1 closed
   const handleSelectShape = (nextShape: ShapeType) => {
@@ -361,7 +368,6 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
     setAutoPlay(false);
     autoDirRef.current = 1;
     targetUnfoldRef.current = 0;
-    pendingInitialUnfoldRef.current = 0;
     setUnfoldAmount(0);
     setHighlightedCount(0);
   };
@@ -380,7 +386,6 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
     setAutoPlay(false);
     autoDirRef.current = 1;
     targetUnfoldRef.current = 0;
-    pendingInitialUnfoldRef.current = 0;
     lastUiSyncRef.current = 0;
     setUnfoldAmount(0);
     setHighlightedCount(0);
@@ -403,7 +408,6 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
       transparentRef.current,
       colorfulRef.current
     );
-    pendingInitialUnfoldRef.current = 0;
     targetUnfoldRef.current = 0;
     autoDirRef.current = 1;
     nextRig.setUnfoldAmount(0);
@@ -538,8 +542,8 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
 
-    const width = Math.max(container.clientWidth, 300);
-    const height = Math.max(container.clientHeight, 320);
+    const width = Math.max(container.clientWidth, 240);
+    const height = Math.max(container.clientHeight, 160);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd6e6fb);
@@ -815,21 +819,47 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-    const resizeObserver = new ResizeObserver(() => {
+    let orientationTimerA = 0;
+    let orientationTimerB = 0;
+
+    const syncViewportSize = () => {
       if (!container) return;
-      const w = Math.max(container.clientWidth, 280);
-      const h = Math.max(container.clientHeight, 280);
+      const rect = container.getBoundingClientRect();
+      const rawW = rect.width || container.clientWidth;
+      const rawH = rect.height || container.clientHeight;
+      const w = Math.max(Math.round(rawW), 240);
+      const h = Math.max(Math.round(rawH), 160);
+      setIsCompactHeight(h <= 440 || window.innerHeight <= 520);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       requestRender();
-    });
+    };
+
+    const scheduleOrientationSync = () => {
+      syncViewportSize();
+      clearTimeout(orientationTimerA);
+      clearTimeout(orientationTimerB);
+      orientationTimerA = window.setTimeout(syncViewportSize, 120);
+      orientationTimerB = window.setTimeout(syncViewportSize, 320);
+    };
+
+    const resizeObserver = new ResizeObserver(syncViewportSize);
     resizeObserver.observe(container);
+    window.addEventListener('resize', syncViewportSize);
+    window.addEventListener('orientationchange', scheduleOrientationSync);
+    window.visualViewport?.addEventListener('resize', syncViewportSize);
+    syncViewportSize();
 
     return () => {
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      clearTimeout(orientationTimerA);
+      clearTimeout(orientationTimerB);
       resizeObserver.disconnect();
+      window.removeEventListener('resize', syncViewportSize);
+      window.removeEventListener('orientationchange', scheduleOrientationSync);
+      window.visualViewport?.removeEventListener('resize', syncViewportSize);
       controls.removeEventListener('change', requestRender);
       controls.dispose();
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -860,50 +890,112 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
     : patternOptions.find((p) => p.id === viewVariant) || patternOptions[0];
   const unfoldPercent = Math.round(unfoldAmount * 100);
 
+  useEffect(() => {
+    if (tutorialForceExpandDock) {
+      setDockCollapsed(false);
+    }
+  }, [tutorialForceExpandDock]);
+
   return (
-    <div className="relative flex min-h-[460px] h-[calc(100dvh-var(--app-header-h,3.5rem))] w-full flex-col overflow-hidden bg-gradient-to-br from-[#D3E5FD] via-[#D9F1F6] to-[#DFE2FE]">
-      {/* Top-Left Spec Header */}
-      <div className="pointer-events-none absolute left-2.5 top-2.5 sm:left-4 sm:top-4 z-10 max-w-[235px] sm:max-w-xs overflow-hidden rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50/95 via-white/95 to-orange-50/90 shadow-md">
-        <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-1.5 sm:px-3.5 text-white">
-          <h1 className="text-xs sm:text-sm font-extrabold leading-tight">
-            {isOriginal ? `Bangun Ruang 3D · ${info.label}` : `Jaring-Jaring 3D · ${info.label}`}
-          </h1>
-        </div>
-        <div className="px-3 py-2 sm:px-3.5">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-600 tabular-nums">
-            <span>{info.sisi} Sisi</span>
-            <span aria-hidden="true">·</span>
-            <span>{info.rusuk} Rusuk</span>
-            <span aria-hidden="true">·</span>
-            <span>{info.titikSudut} Sudut</span>
+    <div className="relative flex min-h-[210px] h-[calc(100dvh-var(--app-header-h,3.5rem))] w-full flex-col overflow-hidden bg-gradient-to-br from-[#D3E5FD] via-[#D9F1F6] to-[#DFE2FE]">
+      {/* Top HUD Row: Left Spec Card + Right Tutorial Button (never overlap on narrow phones) */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 ${
+          isCompactHeight ? 'p-2' : 'p-2.5 sm:p-4'
+        }`}
+      >
+        <div
+          data-tutorial-id="tutorial-3d-info"
+          className={`min-w-0 overflow-hidden rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50/95 via-white/95 to-orange-50/90 shadow-md ${
+            isCompactHeight
+              ? 'max-w-[min(210px,calc(100%-6.25rem))]'
+              : 'max-w-[min(225px,calc(100%-6.75rem))] sm:max-w-xs'
+          }`}
+        >
+          <div
+            className={`bg-gradient-to-r from-amber-500 to-orange-500 text-white ${
+              isCompactHeight ? 'px-2.5 py-1' : 'px-3 py-1.5 sm:px-3.5'
+            }`}
+          >
+            <h1
+              className={`font-extrabold leading-tight truncate ${
+                isCompactHeight ? 'text-[11px]' : 'text-xs sm:text-sm'
+              }`}
+            >
+              {isOriginal ? `Bangun Ruang 3D · ${info.label}` : `Jaring-Jaring 3D · ${info.label}`}
+            </h1>
           </div>
-          <div className="mt-1 hidden sm:flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs font-bold text-slate-800">
-            <span>
-              <MathText text={info.volumeFormula} />
-            </span>
-            <span>
-              <MathText text={info.luasFormula} />
-            </span>
-          </div>
-          <p className="mt-1 text-xs font-extrabold text-sky-700">
-            {isOriginal
-              ? highlightedCount > 0
-                ? `Versi Original · Terpisah ${highlightedCount}/${info.sisi} sisi`
-                : 'Versi Original'
-              : activePatternMeta?.name}
-          </p>
-          {mode3D === 'interaksi' && (
-            <p className="mt-0.5 text-xs font-bold text-orange-600">
+          <div className={isCompactHeight ? 'px-2.5 py-1' : 'px-3 py-2 sm:px-3.5'}>
+            <div
+              className={`flex flex-wrap items-center gap-1 font-bold text-slate-600 tabular-nums ${
+                isCompactHeight ? 'text-[10px]' : 'gap-1.5 text-xs'
+              }`}
+            >
+              <span>{info.sisi} Sisi</span>
+              <span aria-hidden="true">·</span>
+              <span>{info.rusuk} Rusuk</span>
+              <span aria-hidden="true">·</span>
+              <span>{info.titikSudut} Sudut</span>
+            </div>
+            {!isCompactHeight && (
+              <div className="mt-1 hidden sm:flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs font-bold text-slate-800">
+                <span>
+                  <MathText text={info.volumeFormula} />
+                </span>
+                <span>
+                  <MathText text={info.luasFormula} />
+                </span>
+              </div>
+            )}
+            <p
+              className={`font-extrabold text-sky-700 ${
+                isCompactHeight ? 'mt-0.5 text-[11px] leading-tight' : 'mt-1 text-xs'
+              }`}
+            >
               {isOriginal
-                ? 'Ketuk sisi untuk memisahkan / menyatukan.'
-                : 'Ketuk sisi satu per satu untuk melipat / membuka.'}
+                ? highlightedCount > 0
+                  ? `Versi Original · Terpisah ${highlightedCount}/${info.sisi} sisi`
+                  : 'Versi Original'
+                : activePatternMeta?.name}
             </p>
-          )}
+            {mode3D === 'interaksi' && (
+              <p
+                className={`font-bold text-orange-600 ${
+                  isCompactHeight ? 'mt-0.5 text-[10px] leading-tight' : 'mt-0.5 text-xs'
+                }`}
+              >
+                {isOriginal
+                  ? 'Ketuk sisi untuk memisahkan / menyatukan.'
+                  : 'Ketuk sisi satu per satu untuk melipat / membuka.'}
+              </p>
+            )}
+          </div>
         </div>
+
+        {/* Top-Right Tutorial Button (compact auto-width pill button) */}
+        {onStartTutorial && (
+          <button
+            type="button"
+            data-tutorial-id="tutorial-feature-btn"
+            onClick={onStartTutorial}
+            className={`feature-pop-sm pointer-events-auto inline-flex w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/95 font-extrabold text-amber-900 shadow-md hover:bg-amber-100 whitespace-nowrap ${
+              isCompactHeight
+                ? 'min-h-[36px] px-2.5 py-1 text-xs'
+                : 'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm'
+            }`}
+          >
+            <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>Tutorial</span>
+          </button>
+        )}
       </div>
 
       {/* Dedicated Unobstructed 3D Viewport */}
-      <div ref={mountRef} className="h-full w-full touch-none cursor-grab active:cursor-grabbing" />
+      <div
+        ref={mountRef}
+        data-tutorial-id="tutorial-3d-canvas"
+        className="min-h-0 flex-1 w-full touch-none cursor-grab active:cursor-grabbing"
+      />
 
       {contextLost && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-gradient-to-br from-[#D3E5FD] via-[#D9F1F6] to-[#DFE2FE] p-4">
@@ -916,12 +1008,19 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
       )}
 
       {/* Compact Collapsible Bottom Control Dock */}
-      <div className="absolute bottom-2.5 left-1/2 z-10 w-[min(940px,96vw)] -translate-x-1/2">
-        <div className="mb-1.5 flex justify-center">
+      <div
+        data-tutorial-id="tutorial-3d-dock"
+        className={`absolute left-1/2 z-10 w-[min(940px,calc(100%-16px))] max-h-[calc(100%-10px)] -translate-x-1/2 ${
+          isCompactHeight ? 'bottom-1.5' : 'bottom-2.5'
+        }`}
+      >
+        <div className={`${isCompactHeight ? 'mb-1' : 'mb-1.5'} flex justify-center`}>
           <button
             type="button"
             onClick={() => setDockCollapsed((v) => !v)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3.5 py-1 text-xs font-extrabold text-slate-700 shadow-sm hover:bg-slate-50"
+            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 font-extrabold text-slate-700 shadow-sm hover:bg-slate-50 ${
+              isCompactHeight ? 'min-h-[32px] px-3 py-0.5 text-[11px]' : 'min-h-[38px] px-3.5 py-1 text-xs'
+            }`}
           >
             {dockCollapsed ? (
               <>
@@ -936,29 +1035,45 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
         </div>
 
         {!dockCollapsed && (
-          <div className="relative space-y-2 rounded-2xl border border-sky-300/80 bg-gradient-to-r from-sky-50/95 via-blue-50/95 to-indigo-100/90 p-2.5 sm:p-3 shadow-xl">
+          <div
+            className={`relative rounded-2xl border border-sky-300/80 bg-gradient-to-r from-sky-50/95 via-blue-50/95 to-indigo-100/90 shadow-xl ${
+              isCompactHeight ? 'space-y-1 p-1.5' : 'space-y-2 p-2.5 sm:p-3'
+            }`}
+          >
             {/* Upward Net Pattern Gallery Popover (for shapes with > 2 nets) */}
             {netGalleryOpen && hasMoreThanTwoNets && (
-              <div className="absolute bottom-full left-0 right-0 mb-2 rounded-2xl border border-sky-300/80 bg-gradient-to-br from-sky-50/95 via-white/95 to-indigo-50/95 p-3.5 shadow-xl">
-                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-                  <div>
-                    <h2 className="text-sm font-extrabold text-slate-800">
+              <div
+                className={`absolute bottom-full left-0 right-0 flex flex-col max-h-[calc(100dvh-var(--app-header-h,3.5rem)-9.5rem)] rounded-2xl border border-sky-300/80 bg-gradient-to-br from-sky-50/95 via-white/95 to-indigo-50/95 shadow-xl ${
+                  isCompactHeight ? 'mb-1.5 p-2.5' : 'mb-2 p-3 sm:p-3.5'
+                }`}
+              >
+                <div
+                  className={`flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 ${
+                    isCompactHeight ? 'mb-1.5 pb-1.5' : 'mb-2.5 pb-2'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <h2 className="truncate text-xs sm:text-sm font-extrabold text-slate-800">
                       Daftar Jaring-Jaring {info.label} ({patternOptions.length} Pola)
                     </h2>
-                    <p className="text-xs sm:text-sm font-medium text-slate-500">
-                      Pilih salah satu pola untuk langsung membuka model 3D-nya.
-                    </p>
+                    {!isCompactHeight && (
+                      <p className="text-xs sm:text-sm font-medium text-slate-500">
+                        Pilih salah satu pola untuk langsung membuka model 3D-nya.
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setNetGalleryOpen(false)}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 ${
+                      isCompactHeight ? 'min-h-[36px] min-w-[36px]' : 'min-h-[44px] min-w-[44px]'
+                    }`}
                     aria-label="Tutup daftar jaring-jaring"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 md:grid-cols-4">
+                <div className="min-h-0 flex-1 grid max-h-[min(14rem,calc(100dvh-var(--app-header-h,3.5rem)-13rem))] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 md:grid-cols-4">
                   {patternOptions.map((opt) => {
                     const active = viewVariant === opt.id;
                     return (
@@ -967,7 +1082,7 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                         type="button"
                         onClick={() => handleSelectVariant(opt.id)}
                         title={opt.description}
-                        className={`flex min-h-[44px] items-center gap-2 rounded-xl border p-2 text-left transition-colors duration-150 ${
+                        className={`flex min-h-[40px] items-center gap-2 rounded-xl border p-2 text-left transition-colors duration-150 ${
                           active
                             ? 'border-sky-500 bg-sky-50 text-sky-800'
                             : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white'
@@ -991,7 +1106,11 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
 
             {/* Row 1: Buka / Tutup Otomatis (stops at 100%) + Manual Slider (hidden in Original mode) */}
             {!isOriginal && (
-              <div className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5">
+              <div
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 ${
+                  isCompactHeight ? 'py-1' : 'py-1.5'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={handleToggleAutoPlay}
@@ -1002,7 +1121,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                         ? 'Tutup otomatis ke 0%'
                         : 'Buka otomatis ke 100% lalu berhenti'
                   }
-                  className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold whitespace-nowrap shadow-sm ${
+                  className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 sm:px-3 text-xs font-extrabold whitespace-nowrap shadow-sm ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  } ${
                     autoPlay
                       ? 'bg-amber-400 text-slate-900 hover:bg-amber-300'
                       : 'bg-sky-600 text-white hover:bg-sky-700'
@@ -1024,7 +1145,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleQuickFold(false)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 whitespace-nowrap hover:bg-slate-100"
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 whitespace-nowrap hover:bg-slate-100 ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  }`}
                   title="Tutup perlahan menjadi bangun ruang 3D"
                   aria-label="Tutup jaring-jaring"
                 >
@@ -1046,7 +1169,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleQuickFold(true)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 whitespace-nowrap hover:bg-slate-100"
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 whitespace-nowrap hover:bg-slate-100 ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  }`}
                   title="Buka perlahan menjadi jaring-jaring datar"
                   aria-label="Buka jaring-jaring"
                 >
@@ -1054,21 +1179,23 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                   <span className="hidden sm:inline">Buka</span>
                 </button>
 
-                <span className="w-11 shrink-0 text-right text-xs font-extrabold tabular-nums text-sky-700">
+                <span className="w-10 sm:w-11 shrink-0 text-right text-xs font-extrabold tabular-nums text-sky-700">
                   {unfoldPercent}%
                 </span>
               </div>
             )}
 
             {/* Row 2: Single-line Shape, Original + Net Carousel (with arrows if > 2), Mode & Appearance */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:justify-between sm:pb-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x pb-0.5 lg:justify-between lg:pb-0">
               <div className="flex shrink-0 items-center gap-1.5">
                 <select
                   id="shape-select"
                   aria-label="Pilih bangun ruang"
                   value={shape}
                   onChange={(e) => handleSelectShape(e.target.value as ShapeType)}
-                  className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs sm:text-sm font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
+                  className={`rounded-xl border border-slate-300 bg-white px-2.5 text-xs sm:text-sm font-bold text-slate-800 focus:border-sky-500 focus:outline-none ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  }`}
                 >
                   <option value="kubus">Kubus</option>
                   <option value="balok">Balok</option>
@@ -1080,7 +1207,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                   type="button"
                   onClick={() => handleSelectVariant('original')}
                   title={`Tampilan bangun ruang ${info.label} original`}
-                  className={`feature-pop-sm inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold whitespace-nowrap ${
+                  className={`feature-pop-sm inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold whitespace-nowrap ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  } ${
                     isOriginal
                       ? 'border-sky-500 bg-sky-50 text-sky-800'
                       : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
@@ -1098,7 +1227,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                     }
                     title="Model jaring-jaring sebelumnya"
                     aria-label="Model jaring-jaring sebelumnya"
-                    className="feature-pop-sm inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-600"
+                    className={`feature-pop-sm inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-600 ${
+                      isCompactHeight ? 'min-h-[36px] min-w-[36px]' : 'min-h-[44px] min-w-[44px]'
+                    }`}
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -1112,7 +1243,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                       type="button"
                       onClick={() => handleSelectVariant(opt.id)}
                       title={opt.description}
-                      className={`feature-pop-sm inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold whitespace-nowrap ${
+                      className={`feature-pop-sm inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold whitespace-nowrap ${
+                        isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                      } ${
                         active
                           ? 'border-sky-500 bg-sky-50 text-sky-800'
                           : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
@@ -1131,7 +1264,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                       onClick={() => setNetPage((p) => (p + 1) % totalNetPages)}
                       title="Model jaring-jaring lainnya"
                       aria-label="Model jaring-jaring lainnya"
-                      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors duration-150 hover:border-sky-300 hover:text-sky-600"
+                      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors duration-150 hover:border-sky-300 hover:text-sky-600 ${
+                        isCompactHeight ? 'min-h-[36px] min-w-[36px]' : 'min-h-[44px] min-w-[44px]'
+                      }`}
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -1140,7 +1275,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                       onClick={() => setNetGalleryOpen((v) => !v)}
                       title={`Lihat semua ${patternOptions.length} pola jaring-jaring ${info.label}`}
                       aria-label="Lihat semua pola jaring-jaring"
-                      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition-colors duration-150 whitespace-nowrap ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition-colors duration-150 whitespace-nowrap ${
+                        isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                      } ${
                         netGalleryOpen
                           ? 'border-sky-600 bg-sky-600 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:text-sky-700'
@@ -1160,7 +1297,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setMode3D('lihat')}
-                    className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                      isCompactHeight ? 'min-h-[32px]' : 'min-h-[40px]'
+                    } ${
                       mode3D === 'lihat'
                         ? 'bg-sky-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1172,7 +1311,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setMode3D('interaksi')}
-                    className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                      isCompactHeight ? 'min-h-[32px]' : 'min-h-[40px]'
+                    } ${
                       mode3D === 'interaksi'
                         ? 'bg-amber-400 text-slate-900 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1186,7 +1327,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setColorfulFaces((v) => !v)}
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  } ${
                     colorfulFaces
                       ? 'border-sky-500 bg-sky-50 text-sky-800'
                       : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
@@ -1200,7 +1343,9 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsTransparent((v) => !v)}
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors duration-150 whitespace-nowrap ${
+                    isCompactHeight ? 'min-h-[36px]' : 'min-h-[44px]'
+                  } ${
                     isTransparent
                       ? 'border-sky-600 bg-sky-600 text-white'
                       : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'

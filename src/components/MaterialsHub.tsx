@@ -464,10 +464,13 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
 
   return (
     <div className={`w-full flex-1 ${activeTheme.pageBg}`}>
-      <div className="mx-auto w-full max-w-7xl flex-1 px-2.5 sm:px-4 py-2.5 sm:py-3 sm:h-[calc(100dvh-var(--app-header-h,3.5rem))] sm:overflow-hidden">
-      <div className="grid h-full grid-cols-1 gap-3 sm:grid-cols-12 sm:gap-3 lg:gap-4">
+      <div className="materials-split-shell mx-auto w-full max-w-7xl flex-1 px-2.5 sm:px-4 py-2.5 sm:py-3">
+      <div className="grid h-full grid-cols-1 gap-3 md:grid-cols-12 md:gap-3 lg:gap-4">
         {/* Sidebar Daftar Materi */}
-        <aside className="flex flex-col rounded-2xl border border-sky-300/80 bg-gradient-to-b from-sky-50/95 via-blue-50/90 to-indigo-100/80 p-2.5 sm:p-3 shadow-sm sm:col-span-3 sm:h-full sm:overflow-hidden">
+        <aside
+          data-tutorial-id="tutorial-mat-sidebar"
+          className="materials-split-pane flex flex-col rounded-2xl border border-sky-300/80 bg-gradient-to-b from-sky-50/95 via-blue-50/90 to-indigo-100/80 p-2.5 sm:p-3 shadow-sm md:col-span-3"
+        >
           <div className="flex items-center justify-between rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 py-2.5 text-white shadow-sm">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white">
@@ -487,21 +490,21 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
                 type="button"
                 onClick={handleAddMaterial}
                 title="Tambah Materi Baru"
-                className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-900 shadow-sm hover:bg-amber-300"
+                className="inline-flex min-h-[44px] min-w-[44px] md:min-h-[38px] md:min-w-[38px] shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-900 shadow-sm hover:bg-amber-300"
               >
                 <Plus className="h-4 w-4" />
               </button>
             )}
           </div>
 
-          <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1 sm:flex-1 sm:flex-col sm:overflow-y-auto sm:overflow-x-hidden sm:pb-0">
+          <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:pb-0">
             {materials.map((item, idx) => {
               const selected = item.id === activeMaterial.id;
               const itemTheme = SHAPE_THEMES[item.shape] || SHAPE_THEMES.lainnya;
               return (
                 <div
                   key={item.id}
-                  className={`feature-pop-sm group flex shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 sm:shrink ${
+                  className={`feature-pop-sm group flex shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 md:shrink ${
                     selected ? itemTheme.itemSelected : itemTheme.itemIdle
                   }`}
                 >
@@ -535,7 +538,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
                       type="button"
                       onClick={() => handleDeleteMaterial(item.id)}
                       title="Hapus materi"
-                      className={`ml-1.5 hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-1 group-hover:inline-flex ${
+                      className={`ml-1.5 inline-flex md:hidden md:group-hover:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg p-1 ${
                         selected
                           ? 'text-white/90 hover:bg-white/20 hover:text-white'
                           : 'text-slate-400 hover:bg-rose-50 hover:text-rose-600'
@@ -552,8 +555,9 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
           {onOpen3D && activeMaterial.shape !== 'lainnya' && (
             <button
               type="button"
+              data-tutorial-id="tutorial-mat-open-3d"
               onClick={() => onOpen3D(activeMaterial.shape as ShapeType)}
-              className="feature-pop-sm mt-2.5 hidden sm:flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2 text-sm font-bold text-white shadow-sm hover:from-amber-600 hover:to-orange-600"
+              className="feature-pop-sm mt-2.5 hidden md:flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2 text-sm font-bold text-white shadow-sm hover:from-amber-600 hover:to-orange-600"
             >
               <Box className="h-4 w-4 shrink-0" />
               <span className="truncate">Buka 3D {activeMaterial.title}</span>
@@ -563,7 +567,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
 
         {/* Workspace Materi */}
         <section
-          className={`flex flex-col overflow-hidden rounded-2xl border shadow-sm sm:col-span-9 sm:h-full ${activeTheme.workspaceBorder} ${activeTheme.workspaceBg}`}
+          className={`materials-split-pane flex flex-col overflow-hidden rounded-2xl border shadow-sm md:col-span-9 ${activeTheme.workspaceBorder} ${activeTheme.workspaceBg}`}
         >
           {/* Header Top Strip */}
           <div
@@ -578,12 +582,13 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {onOpen3D && activeMaterial.shape !== 'lainnya' && (
                 <button
                   type="button"
+                  data-tutorial-id="tutorial-mat-open-3d"
                   onClick={() => onOpen3D(activeMaterial.shape as ShapeType)}
-                  className="inline-flex sm:hidden min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-900 shadow-sm hover:bg-amber-300"
+                  className="inline-flex md:hidden min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-900 shadow-sm hover:bg-amber-300"
                 >
                   <Box className="h-4 w-4" />
                   Buka 3D
@@ -591,7 +596,10 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
               )}
 
               {canEdit && (
-                <div className="inline-flex rounded-xl bg-black/15 p-1 gap-1">
+                <div
+                  data-tutorial-id="tutorial-mat-mode-switch"
+                  className="inline-flex rounded-xl bg-black/15 p-1 gap-1"
+                >
                   <button
                     type="button"
                     onClick={() => setEditMode(false)}
@@ -621,11 +629,14 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
             </div>
           </div>
 
-          {/* MODE BACA (Landscape 2 kolom tanpa perlu scroll halaman) */}
+          {/* MODE BACA (Landscape 2 kolom tanpa perlu scroll halaman di desktop/tablet) */}
           {!editMode && (
-            <div className="grid flex-1 grid-cols-1 gap-3 p-3 sm:grid-cols-12 sm:p-4 lg:gap-4 sm:overflow-hidden">
+            <div
+              data-tutorial-id="tutorial-mat-content"
+              className="materials-split-pane grid flex-1 grid-cols-1 gap-3 p-3 md:grid-cols-12 md:p-4 lg:gap-4"
+            >
               {/* Kiri: Wadah Gambar + Rumus Utama */}
-              <div className="flex flex-col gap-3 sm:col-span-5 sm:h-full sm:overflow-y-auto pr-0.5">
+              <div className="materials-split-scroll flex flex-col gap-3 md:col-span-5 pr-0.5">
                 <div className={`relative overflow-hidden rounded-2xl border ${activeTheme.imageBorder}`}>
                   <div className="aspect-[16/10] w-full overflow-hidden">
                     {currentImg ? (
@@ -711,7 +722,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
               </div>
 
               {/* Kanan: Wadah Isi Materi & Equation */}
-              <div className={`flex flex-col rounded-2xl border p-3.5 sm:p-4 sm:col-span-7 sm:h-full sm:overflow-y-auto ${activeTheme.contentPanel}`}>
+              <div className={`materials-split-scroll flex flex-col rounded-2xl border p-3.5 sm:p-4 md:col-span-7 ${activeTheme.contentPanel}`}>
                 <div className={`mb-3 flex items-center justify-between border-b pb-2 ${activeTheme.contentDivider}`}>
                   <span className={`text-xs sm:text-sm font-extrabold uppercase tracking-wider ${activeTheme.contentTitle}`}>
                     Penjelasan &amp; Contoh Soal
@@ -736,9 +747,9 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
 
           {/* MODE EDIT GURU (Wadah Gambar, Wadah Isi Materi & Equation Matematika) */}
           {editMode && canEdit && (
-            <div className="grid flex-1 grid-cols-1 gap-3 p-3 sm:grid-cols-12 sm:p-4 lg:gap-4 sm:overflow-hidden">
+            <div className="materials-split-pane grid flex-1 grid-cols-1 gap-3 p-3 md:grid-cols-12 md:p-4 lg:gap-4">
               {/* Kolom Kiri Editor: Judul + Wadah Gambar + Rumus */}
-              <div className="flex flex-col gap-3 sm:col-span-5 sm:h-full sm:overflow-y-auto pr-1">
+              <div className="materials-split-scroll flex flex-col gap-3 md:col-span-5 pr-1">
                 {/* Identitas Singkat */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -919,7 +930,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
               </div>
 
               {/* Kolom Kanan Editor: Isi Tulisan Materi + Toolbar Equation + Live Preview */}
-              <div className="flex flex-col rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/85 via-white/95 to-indigo-50/85 p-3.5 sm:col-span-7 sm:h-full sm:overflow-hidden">
+              <div className="materials-split-pane flex flex-col rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/85 via-white/95 to-indigo-50/85 p-3.5 md:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
                   <div className="flex items-center gap-2">
                     <FunctionSquare className="h-4 w-4 text-sky-600" />
@@ -995,8 +1006,8 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
                 </div>
 
                 {editorSubTab === 'content' ? (
-                  <div className="mt-2.5 grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 sm:overflow-hidden">
-                    <div className="flex flex-col sm:h-full">
+                  <div className="materials-split-pane mt-2.5 grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-3">
+                    <div className="materials-split-pane flex flex-col">
                       <label className="mb-1 text-xs font-extrabold text-slate-600">
                         Editor Teks &amp; LaTeX
                       </label>
@@ -1011,7 +1022,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
                         className="min-h-[220px] flex-1 resize-none rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none"
                       />
                     </div>
-                    <div className="flex flex-col sm:h-full sm:overflow-hidden">
+                    <div className="materials-split-pane flex flex-col">
                       <span className="mb-1 text-xs font-extrabold text-slate-600">
                         Hasil Equation Otomatis
                       </span>
@@ -1044,7 +1055,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
           onClick={() => setZoomUrl(null)}
         >
           <div
-            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-2xl"
+            className="relative max-h-[92dvh] max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -1059,7 +1070,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
               src={zoomUrl}
               alt={activeMaterial.title}
               referrerPolicy="no-referrer"
-              className="max-h-[84vh] w-auto rounded-xl object-contain"
+              className="max-h-[82dvh] w-auto rounded-xl object-contain"
             />
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
   FileCode2,
   GraduationCap,
   HardDrive,
+  HelpCircle,
   Lock,
   RotateCcw,
   ShieldCheck,
@@ -22,6 +23,7 @@ interface RoleSelectScreenProps {
   onBackupNow: () => void;
   onOpenRestore: () => void;
   onDownloadHtmlApp: () => void | Promise<void>;
+  onStartTutorial?: () => void;
 }
 
 export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({
@@ -34,6 +36,7 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({
   onBackupNow,
   onOpenRestore,
   onDownloadHtmlApp,
+  onStartTutorial,
 }) => {
   const [downloadingHtml, setDownloadingHtml] = useState(false);
 
@@ -59,12 +62,28 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
           Masuk sebagai Siswa untuk langsung belajar &amp; bermain, atau masuk sebagai Guru untuk menyusun materi, gambar, equation, dan soal.
         </p>
+        {onStartTutorial && (
+          <div className="mt-3 flex justify-center">
+            <button
+              type="button"
+              onClick={onStartTutorial}
+              className="feature-pop-sm inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-extrabold text-amber-900 shadow-sm transition hover:bg-amber-100"
+            >
+              <HelpCircle className="h-4 w-4 text-amber-600" />
+              <span>Tutorial Panduan Aplikasi</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+      <div
+        data-tutorial-id="tutorial-role-grid"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch"
+      >
         {/* Kartu Saya Siswa */}
         <button
           type="button"
+          data-tutorial-id="tutorial-role-student"
           onClick={onSelectStudent}
           className="feature-pop group flex flex-col justify-between overflow-hidden rounded-2xl border border-emerald-300/80 bg-gradient-to-br from-emerald-50 via-teal-50/95 to-cyan-100/85 text-left shadow-sm hover:border-emerald-400"
         >
@@ -120,6 +139,7 @@ export const RoleSelectScreen: React.FC<RoleSelectScreenProps> = ({
         {/* Kartu Saya Guru */}
         <button
           type="button"
+          data-tutorial-id="tutorial-role-teacher"
           onClick={onSelectTeacher}
           className="feature-pop group flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50 via-orange-50/95 to-rose-100/80 text-left shadow-sm hover:border-amber-400"
         >

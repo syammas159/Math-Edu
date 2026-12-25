@@ -117,7 +117,7 @@ export function createFullBackupSelection(appData: AppData): BackupSelection {
   };
 }
 
-export function isBackupSelectionComplete(
+function isBackupSelectionComplete(
   appData: AppData,
   selection: BackupSelection
 ): boolean {
@@ -191,7 +191,7 @@ export function filterAppDataBySelection(
   };
 }
 
-export function buildBackupPayload(
+function buildBackupPayload(
   appData: AppData,
   customBaseName?: string,
   options?: {

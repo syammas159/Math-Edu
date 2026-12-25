@@ -4,6 +4,7 @@ import {
   Compass,
   Copy,
   Folder,
+  HelpCircle,
   MoreVertical,
   Pencil,
   Play,
@@ -47,6 +48,19 @@ interface FolderBrowserProps {
   onSaveAdventureConfig: (name: string, config: AdventureConfig) => void;
   onShowAlert: (title: string, msg: string) => void;
   onLoadSample?: () => void;
+  onStartTutorial?: () => void;
+  tutorialStage?:
+    | 'fb-create'
+    | 'fb-create-modal'
+    | 'fb-more-btn'
+    | 'fb-more-menu'
+    | 'fb-open-folder'
+    | null;
+  tutorialFolderName?: string;
+  onTutorialAction?: (
+    action: 'opened-create' | 'created-folder' | 'opened-more' | 'canceled-create',
+    folderName?: string
+  ) => void;
 }
 
 export const FolderBrowser: React.FC<FolderBrowserProps> = ({
@@ -67,6 +81,10 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
   onSaveAdventureConfig,
   onShowAlert,
   onLoadSample,
+  onStartTutorial,
+  tutorialStage = null,
+  tutorialFolderName,
+  onTutorialAction,
 }) => {
   const [optFolder, setOptFolder] = useState<string | null>(null);
   const [nameModalMode, setNameModalMode] = useState<'new' | 'rename' | null>(null);
@@ -82,8 +100,10 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
 
   const pressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+  const prevTutorialStageRef = useRef<typeof tutorialStage>(null);
 
   const showFolderOptions = canManage && mode === 'setup';
+  const isTutorialOverlayModal = tutorialStage !== null;
 
   const dataset: Record<string, unknown> =
     system === 'quiz'
@@ -123,6 +143,48 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
     return () => cancelLongPress();
   }, []);
 
+  useEffect(() => {
+    const prev = prevTutorialStageRef.current;
+    if (prev === tutorialStage) return;
+    prevTutorialStageRef.current = tutorialStage;
+
+    if (tutorialStage === 'fb-create-modal') {
+      setOptFolder(null);
+      setQuizConfigTarget(null);
+      setTreasureConfigTarget(null);
+      setAdventureConfigTarget(null);
+      setNameInput((v) => v || '');
+      setNameModalMode('new');
+    } else if (tutorialStage === 'fb-more-menu') {
+      setNameModalMode(null);
+      setQuizConfigTarget(null);
+      setTreasureConfigTarget(null);
+      setAdventureConfigTarget(null);
+      if (tutorialFolderName) {
+        setOptFolder(tutorialFolderName);
+      }
+    } else if (
+      tutorialStage === 'fb-create' ||
+      tutorialStage === 'fb-more-btn' ||
+      tutorialStage === 'fb-open-folder' ||
+      (prev !== null && tutorialStage === null)
+    ) {
+      setNameModalMode(null);
+      setOptFolder(null);
+      setQuizConfigTarget(null);
+      setTreasureConfigTarget(null);
+      setAdventureConfigTarget(null);
+    }
+  }, [tutorialStage, tutorialFolderName]);
+
+  const buildExampleFolderName = () => {
+    const base = 'Contoh Paket Belajar';
+    if (!dataset[base]) return base;
+    let n = 2;
+    while (dataset[`${base} ${n}`]) n += 1;
+    return `${base} ${n}`;
+  };
+
   const openQuizConfig = (name: string) => {
     setOptFolder(null);
     const existing = folders[name]?.config || DEFAULT_QUIZ_CONFIG;
@@ -158,6 +220,7 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       }
       onCreateFolder(trimmed);
       setNameModalMode(null);
+      onTutorialAction?.('created-folder', trimmed);
     } else if (nameModalMode === 'rename' && optFolder) {
       if (trimmed !== optFolder) {
         if (dataset[trimmed]) {
@@ -253,18 +316,35 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
             </p>
           </div>
         </div>
-        {mode === 'setup' && (
-          <button
-            type="button"
-            onClick={() => {
-              setNameInput('');
-              setNameModalMode('new');
-            }}
-            className={`feature-pop-sm inline-flex min-h-[44px] items-center justify-center gap-2 px-4 py-2 text-sm font-bold whitespace-nowrap shrink-0 transition ${systemAccent.btnClass}`}
-          >
-            <Plus className="h-4 w-4" />
-            <span>Tambah Folder</span>
-          </button>
+        {(mode === 'setup' || Boolean(onStartTutorial)) && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onStartTutorial && (
+              <button
+                type="button"
+                data-tutorial-id="tutorial-feature-btn"
+                onClick={onStartTutorial}
+                className="feature-pop-sm inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-800 shadow-sm transition hover:bg-amber-100 whitespace-nowrap"
+              >
+                <HelpCircle className="h-4 w-4" />
+                <span>Tutorial</span>
+              </button>
+            )}
+            {mode === 'setup' && (
+              <button
+                type="button"
+                data-tutorial-id="tutorial-add-btn"
+                onClick={() => {
+                  setNameInput('');
+                  setNameModalMode('new');
+                  onTutorialAction?.('opened-create');
+                }}
+                className={`feature-pop-sm inline-flex min-h-[44px] items-center justify-center gap-2 px-4 py-2 text-sm font-bold whitespace-nowrap shrink-0 transition ${systemAccent.btnClass}`}
+              >
+                <Plus className="h-4 w-4" />
+                <span>Tambah Folder</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -278,7 +358,7 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
             {mode === 'setup'
-              ? 'Buat folder baru atau muat contoh materi matematika untuk memulai.'
+              ? 'Buat folder baru, muat contoh soal, atau ikuti Tutorial interaktif untuk panduan langkah demi langkah.'
               : canManage
                 ? `Buka pengaturan ${systemLabel} terlebih dahulu untuk menambahkan materi.`
                 : `Belum ada folder ${systemLabel.toLowerCase()} yang tersedia di perangkat ini.`}
@@ -287,13 +367,25 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
             {mode === 'setup' && (
               <button
                 type="button"
+                data-tutorial-id={folderNames.length === 0 ? 'tutorial-add-btn-empty' : undefined}
                 onClick={() => {
                   setNameInput('');
                   setNameModalMode('new');
+                  onTutorialAction?.('opened-create');
                 }}
                 className={`min-h-[44px] px-4 py-2 text-sm font-bold transition ${systemAccent.btnClass}`}
               >
                 Buat Folder Baru
+              </button>
+            )}
+            {onStartTutorial && (
+              <button
+                type="button"
+                onClick={onStartTutorial}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800 hover:bg-amber-100"
+              >
+                <HelpCircle className="h-4 w-4" />
+                <span>Mulai Tutorial</span>
               </button>
             )}
             {onLoadSample && (
@@ -347,9 +439,16 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
                   : `${aCfg.participantCount} Individu · ${aCfg.boardSize} Petak`;
             }
 
+            const isTutorialTarget = Boolean(
+              tutorialFolderName
+                ? fName === tutorialFolderName
+                : fName === folderNames[0]
+            );
+
             return (
               <div
                 key={fName}
+                data-tutorial-id={isTutorialTarget ? 'tutorial-target-card' : undefined}
                 className={`feature-pop group relative flex flex-col justify-between rounded-2xl border p-5 shadow-sm ${systemAccent.cardSurface}`}
               >
                 <div
@@ -429,9 +528,11 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
                   {showFolderOptions && (
                     <button
                       type="button"
+                      data-tutorial-id={isTutorialTarget ? 'tutorial-target-more' : undefined}
                       onClick={(e) => {
                         e.stopPropagation();
                         setOptFolder(fName);
+                        onTutorialAction?.('opened-more', fName);
                       }}
                       className="feature-pop-sm inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                       aria-label={`Opsi folder ${fName}`}
@@ -450,11 +551,16 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       {/* Folder Options Modal */}
       {optFolder && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className={`fixed inset-0 ${
+            isTutorialOverlayModal ? 'z-[65]' : 'z-50'
+          } flex items-center justify-center bg-slate-900/55 p-4`}
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div
+            data-tutorial-id="tutorial-more-menu"
+            className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h2 className="font-display text-lg font-extrabold text-slate-900 truncate pr-2">
                 {optFolder}
@@ -543,13 +649,16 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       {/* New / Rename Folder Modal */}
       {nameModalMode && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className={`fixed inset-0 ${
+            isTutorialOverlayModal ? 'z-[65]' : 'z-50'
+          } flex items-center justify-center bg-slate-900/55 p-4`}
           role="dialog"
           aria-modal="true"
         >
           <form
+            data-tutorial-id="tutorial-create-modal"
             onSubmit={handleNameSubmit}
-            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
             <h2 className="font-display text-lg font-extrabold text-slate-900">
               {nameModalMode === 'new'
@@ -564,10 +673,26 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
               placeholder="Contoh: Bangun Ruang Sisi Datar"
               className="mt-4 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-sky-500 focus:outline-none"
             />
+            {tutorialStage === 'fb-create-modal' && nameModalMode === 'new' && (
+              <div className="mt-2.5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setNameInput(buildExampleFolderName())}
+                  className="inline-flex min-h-[36px] items-center rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                >
+                  Isi Nama Contoh Otomatis
+                </button>
+              </div>
+            )}
             <div className="mt-5 flex gap-3">
               <button
                 type="button"
-                onClick={() => setNameModalMode(null)}
+                onClick={() => {
+                  setNameModalMode(null);
+                  if (tutorialStage === 'fb-create-modal') {
+                    onTutorialAction?.('canceled-create');
+                  }
+                }}
                 className="flex-1 min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
               >
                 Batal
@@ -586,11 +711,13 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       {/* Delete Folder Confirmation */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className={`fixed inset-0 ${
+            isTutorialOverlayModal ? 'z-[65]' : 'z-50'
+          } flex items-center justify-center bg-slate-900/55 p-4`}
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl">
             <h2 className="font-display text-lg font-extrabold text-rose-600">
               Hapus Folder?
             </h2>
@@ -625,11 +752,13 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       {/* Quiz Config Modal */}
       {quizConfigTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className={`fixed inset-0 ${
+            isTutorialOverlayModal ? 'z-[65]' : 'z-50'
+          } flex items-center justify-center bg-slate-900/55 p-4`}
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-slate-900">
@@ -889,11 +1018,13 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       {/* Treasure Config Modal */}
       {treasureConfigTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className={`fixed inset-0 ${
+            isTutorialOverlayModal ? 'z-[65]' : 'z-50'
+          } flex items-center justify-center bg-slate-900/55 p-4`}
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <h2 className="font-display text-lg font-extrabold text-slate-900">
               Pengaturan Harta Karun
             </h2>
@@ -972,11 +1103,13 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({
       {/* Adventure Quick Config Modal */}
       {adventureConfigTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className={`fixed inset-0 ${
+            isTutorialOverlayModal ? 'z-[65]' : 'z-50'
+          } flex items-center justify-center bg-slate-900/55 p-4`}
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-slate-900">

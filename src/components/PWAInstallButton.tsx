@@ -16,10 +16,11 @@ export const PWAInstallButton: React.FC = () => {
         type="button"
         onClick={() => void install()}
         title="Pasang Math Edu sebagai aplikasi di laptop atau HP"
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-sky-700 shadow-sm hover:bg-sky-50 whitespace-nowrap shrink-0"
+        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-2.5 sm:px-3 py-1.5 text-xs font-bold text-sky-700 shadow-sm hover:bg-sky-50 whitespace-nowrap shrink-0"
       >
         <MonitorDown className="h-3.5 w-3.5" />
-        <span>Pasang Aplikasi</span>
+        <span className="hidden sm:inline">Pasang Aplikasi</span>
+        <span className="sm:hidden">Pasang</span>
       </button>
     );
   }
@@ -38,7 +39,7 @@ export const PWAInstallButton: React.FC = () => {
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl">
+            <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl">
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-display text-base font-extrabold text-slate-900">
                   Pasang di iPhone / iPad

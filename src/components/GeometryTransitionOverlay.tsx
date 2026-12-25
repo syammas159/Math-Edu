@@ -133,19 +133,44 @@ const ACCENT_PALETTES: Record<TransitionAccent, AccentPalette> = {
   },
 };
 
-const BlockyCharacterSvg: React.FC<{
+export const BlockyCharacterSvg: React.FC<{
   isTeacher: boolean;
-  animMode: 'shutter' | 'press';
-}> = ({ isTeacher, animMode }) => {
-  const legLClass = animMode === 'shutter' ? 'geo-trans-leg-l' : 'geo-feat-leg-l';
-  const legRClass = animMode === 'shutter' ? 'geo-trans-leg-r' : 'geo-feat-leg-r';
-  const armLClass = animMode === 'shutter' ? 'geo-trans-arm-l' : 'geo-feat-arm-l';
-  const armRClass = animMode === 'shutter' ? 'geo-trans-arm-r' : 'geo-feat-arm-r';
+  animMode: 'shutter' | 'press' | 'idle';
+  className?: string;
+}> = ({
+  isTeacher,
+  animMode,
+  className = 'h-28 w-24 sm:h-36 sm:w-28 overflow-visible drop-shadow-xl',
+}) => {
+  const legLClass =
+    animMode === 'shutter'
+      ? 'geo-trans-leg-l'
+      : animMode === 'press'
+        ? 'geo-feat-leg-l'
+        : '';
+  const legRClass =
+    animMode === 'shutter'
+      ? 'geo-trans-leg-r'
+      : animMode === 'press'
+        ? 'geo-feat-leg-r'
+        : '';
+  const armLClass =
+    animMode === 'shutter'
+      ? 'geo-trans-arm-l'
+      : animMode === 'press'
+        ? 'geo-feat-arm-l'
+        : 'geo-tut-arm-wave';
+  const armRClass =
+    animMode === 'shutter'
+      ? 'geo-trans-arm-r'
+      : animMode === 'press'
+        ? 'geo-feat-arm-r'
+        : '';
 
   return (
     <svg
       viewBox="0 0 120 148"
-      className="h-28 w-24 sm:h-36 sm:w-28 overflow-visible drop-shadow-xl"
+      className={className}
       aria-hidden="true"
     >
       {/* Back / Right Leg */}

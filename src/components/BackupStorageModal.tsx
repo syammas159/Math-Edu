@@ -320,7 +320,7 @@ export const BackupStorageModal: React.FC<BackupStorageModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 px-5 py-4 text-white">
           <div className="flex items-center gap-3">

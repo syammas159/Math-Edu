@@ -197,7 +197,10 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
         </div>
 
         {/* Number Navigator */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div
+          data-tutorial-id="tutorial-quiz-nav"
+          className="mt-4 flex flex-wrap items-center gap-2"
+        >
           {questions.map((_, idx) => (
             <button
               key={idx}
@@ -223,8 +226,10 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
           </button>
         </div>
 
-        {/* Image Upload Area */}
-        <div className="mt-5">
+        {/* Image Upload & Equation Tools */}
+        <div data-tutorial-id="tutorial-quiz-tools">
+          {/* Image Upload Area */}
+          <div className="mt-5">
           {currentQ.img ? (
             <div className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
               <img
@@ -284,9 +289,13 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
             onInsertSnippet={insertEquationSnippet}
           />
         </div>
+        </div>
 
         {/* Editor Pertanyaan + Hasil Equation Otomatis */}
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div
+          data-tutorial-id="tutorial-quiz-editor"
+          className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2"
+        >
           <div className="flex flex-col">
             <label className="mb-1 text-sm font-bold text-slate-600">
               Editor Teks &amp; LaTeX (Pertanyaan)
@@ -318,7 +327,10 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
         </div>
 
         {/* Options A-E with Live Equation Preview */}
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div
+          data-tutorial-id="tutorial-quiz-options"
+          className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4"
+        >
           <p className="mb-3 text-sm font-bold text-slate-800">
             Isi Pilihan Jawaban &amp; Pilih Kunci Jawaban yang Benar (Mendukung Equation)
           </p>
@@ -420,6 +432,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
 
           <button
             type="button"
+            data-tutorial-id="tutorial-quiz-save"
             onClick={onDone}
             className="min-h-[44px] rounded-xl bg-emerald-600 px-6 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700"
           >

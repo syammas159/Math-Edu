@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Check,
   Disc3,
+  GripVertical,
   Hash,
   History,
   ListChecks,
@@ -16,7 +17,6 @@ import {
 interface FloatingSpinWheelProps {
   spinList: string[];
   historyList: string[];
-  anchorTop?: boolean;
   onUpdateSpinList: (list: string[]) => void;
   onRecordWinner: (winnerIndex: number, winnerName: string) => void;
   onClearSpinList: () => void;
@@ -73,7 +73,6 @@ function describeSlice(
 export const FloatingSpinWheel: React.FC<FloatingSpinWheelProps> = ({
   spinList,
   historyList,
-  anchorTop = false,
   onUpdateSpinList,
   onRecordWinner,
   onClearSpinList,
@@ -92,8 +91,145 @@ export const FloatingSpinWheel: React.FC<FloatingSpinWheelProps> = ({
     name: string;
   } | null>(null);
   const [emptyWarn, setEmptyWarn] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   const timeoutRef = useRef<number | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerX: number;
+    pointerY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const getHeaderHeight = () => {
+    if (typeof document === 'undefined') return 56;
+    const headerEl = document.querySelector('.app-header');
+    if (headerEl) {
+      const h = Math.round(headerEl.getBoundingClientRect().height);
+      if (h > 0) return h;
+    }
+    const raw = getComputedStyle(document.documentElement)
+      .getPropertyValue('--app-header-h')
+      .trim();
+    const parsed = parseFloat(raw);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      return raw.endsWith('rem') ? parsed * 16 : parsed;
+    }
+    return 56;
+  };
+
+  const clampToViewport = (x: number, y: number, w: number, h: number) => {
+    const headerH = getHeaderHeight();
+    const minX = 8;
+    const minY = Math.max(8, headerH + 8);
+    const maxX = Math.max(minX, window.innerWidth - w - 8);
+    const maxY = Math.max(minY, window.innerHeight - h - 8);
+    return {
+      x: Math.round(Math.max(minX, Math.min(maxX, x))),
+      y: Math.round(Math.max(minY, Math.min(maxY, y))),
+    };
+  };
+
+  useEffect(() => {
+    const clampCurrent = () => {
+      if (!pos || !containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const clamped = clampToViewport(pos.x, pos.y, rect.width, rect.height);
+      if (clamped.x !== pos.x || clamped.y !== pos.y) {
+        setPos(clamped);
+      }
+    };
+    const rafId = window.requestAnimationFrame(clampCurrent);
+    let rotTimer = 0;
+    const onResize = () => {
+      clampCurrent();
+      window.clearTimeout(rotTimer);
+      rotTimer = window.setTimeout(clampCurrent, 140);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(rotTimer);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, isOpen, activeTab]);
+
+  const handleDragPointerDown = (
+    e: React.PointerEvent<HTMLElement>,
+    ignoreChildButtons: boolean
+  ) => {
+    if (ignoreChildButtons && (e.target as HTMLElement).closest('button')) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const startX = pos ? pos.x : rect.left;
+    const startY = pos ? pos.y : rect.top;
+    dragStateRef.current = {
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startX,
+      startY,
+      moved: false,
+    };
+    suppressClickRef.current = false;
+    setIsDragging(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+  };
+
+  const handleDragPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const state = dragStateRef.current;
+    const el = containerRef.current;
+    if (!state || !el) return;
+    const dx = e.clientX - state.pointerX;
+    const dy = e.clientY - state.pointerY;
+    if (!state.moved && Math.hypot(dx, dy) > 6) {
+      state.moved = true;
+      suppressClickRef.current = true;
+    }
+    if (!state.moved) return;
+    const rect = el.getBoundingClientRect();
+    setPos(
+      clampToViewport(
+        state.startX + dx,
+        state.startY + dy,
+        rect.width,
+        rect.height
+      )
+    );
+  };
+
+  const handleDragPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const state = dragStateRef.current;
+    if (state?.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 120);
+    }
+    dragStateRef.current = null;
+    setIsDragging(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+  };
 
   useEffect(() => {
     const currentParsed = rawText
@@ -173,25 +309,39 @@ export const FloatingSpinWheel: React.FC<FloatingSpinWheelProps> = ({
   const count = spinList.length;
   const step = count > 0 ? 360 / count : 360;
 
-  const positionClass = anchorTop
-    ? dockSide === 'right'
-      ? 'top-[calc(var(--app-header-h,3.5rem)+8px)] right-2.5 sm:right-3'
-      : 'top-[calc(var(--app-header-h,3.5rem)+8px)] left-2.5 sm:left-3'
-    : dockSide === 'right'
+  const positionClass =
+    dockSide === 'right'
       ? 'bottom-2.5 sm:bottom-3 right-2.5 sm:right-3'
       : 'bottom-2.5 sm:bottom-3 left-2.5 sm:left-3';
 
   if (!isOpen) {
     return (
-      <div className={`fixed ${positionClass} z-40`}>
+      <div
+        ref={containerRef}
+        style={pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : undefined}
+        className={`fixed ${pos ? '' : positionClass} z-40`}
+      >
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
-          title="Buka Roda Undian Mini"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-lg ring-2 ring-white/80 transition hover:bg-indigo-700"
+          onPointerDown={(e) => handleDragPointerDown(e, false)}
+          onPointerMove={handleDragPointerMove}
+          onPointerUp={handleDragPointerUp}
+          onPointerCancel={handleDragPointerUp}
+          onClick={() => {
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false;
+              return;
+            }
+            setIsOpen(true);
+          }}
+          title="Geser posisi atau ketuk untuk membuka Roda Undian Mini"
+          className={`inline-flex min-h-[44px] touch-none select-none items-center gap-2 rounded-full bg-indigo-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-lg ring-2 ring-white/80 transition hover:bg-indigo-700 ${
+            isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab'
+          }`}
         >
+          <GripVertical className="h-3.5 w-3.5 shrink-0 text-indigo-200" aria-hidden="true" />
           <Disc3
-            className={`h-4 w-4 text-indigo-100 ${isSpinning ? 'animate-spin' : ''}`}
+            className={`h-4 w-4 shrink-0 text-indigo-100 ${isSpinning ? 'animate-spin' : ''}`}
           />
           <span>Roda Undian</span>
           <span className="rounded-full bg-indigo-800 px-2 py-0.5 text-[11px] font-extrabold tabular-nums">
@@ -204,11 +354,23 @@ export const FloatingSpinWheel: React.FC<FloatingSpinWheelProps> = ({
 
   return (
     <div
-      className={`fixed ${positionClass} z-40 flex w-[min(328px,calc(100vw-20px))] max-h-[min(520px,calc(100dvh-84px))] flex-col overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-2xl`}
+      ref={containerRef}
+      style={pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : undefined}
+      className={`fixed ${pos ? '' : positionClass} z-40 flex w-[min(328px,calc(100vw-20px))] max-h-[min(520px,calc(100dvh-var(--app-header-h,3.5rem)-16px))] flex-col overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-2xl`}
     >
-      {/* Compact Header */}
-      <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 px-3 py-2.5 text-white">
+      {/* Compact Draggable Header */}
+      <div
+        onPointerDown={(e) => handleDragPointerDown(e, true)}
+        onPointerMove={handleDragPointerMove}
+        onPointerUp={handleDragPointerUp}
+        onPointerCancel={handleDragPointerUp}
+        title="Geser bagian ini untuk memindahkan Roda Undian Mini"
+        className={`flex touch-none select-none items-center justify-between gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 px-3 py-2.5 text-white ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
+          <GripVertical className="h-4 w-4 shrink-0 text-white/75" aria-hidden="true" />
           <Disc3
             className={`h-4 w-4 shrink-0 text-indigo-100 ${
               isSpinning ? 'animate-spin' : ''
@@ -225,11 +387,14 @@ export const FloatingSpinWheel: React.FC<FloatingSpinWheelProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() =>
-              setDockSide((prev) => (prev === 'right' ? 'left' : 'right'))
-            }
+            onClick={() => {
+              setPos(null);
+              setDockSide((prev) => (prev === 'right' ? 'left' : 'right'));
+            }}
             title={
-              dockSide === 'right' ? 'Pindah ke sisi kiri' : 'Pindah ke sisi kanan'
+              dockSide === 'right'
+                ? 'Rapikan ke sisi kiri'
+                : 'Rapikan ke sisi kanan'
             }
             className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-1 text-white/90 hover:bg-white/20 hover:text-white"
           >
@@ -299,7 +464,7 @@ export const FloatingSpinWheel: React.FC<FloatingSpinWheelProps> = ({
               </div>
 
               <div
-                className="h-44 w-44 touch-none rounded-full border-4 border-slate-800 bg-slate-50 shadow-md overflow-hidden"
+                className="h-[min(11rem,36dvh)] w-[min(11rem,36dvh)] touch-none rounded-full border-4 border-slate-800 bg-slate-50 shadow-md overflow-hidden"
                 style={{
                   transform: `rotate(${rotation}deg)`,
                   transition: 'transform 3s cubic-bezier(0.1, 0, 0.2, 1)',

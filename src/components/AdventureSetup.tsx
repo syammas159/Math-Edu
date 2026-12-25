@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -45,6 +45,7 @@ interface AdventureSetupProps {
   folderName: string;
   folder: AdventureFolder;
   spinList: string[];
+  tutorialTab?: 'settings' | 'tiles' | 'questions' | null;
   onUpdateFolder: (updated: AdventureFolder) => void;
   onDone: () => void;
   onTestPlay: () => void;
@@ -88,11 +89,18 @@ export const AdventureSetup: React.FC<AdventureSetupProps> = ({
   folderName,
   folder,
   spinList,
+  tutorialTab = null,
   onUpdateFolder,
   onDone,
   onTestPlay,
 }) => {
   const [tab, setTab] = useState<'settings' | 'tiles' | 'questions'>('settings');
+
+  useEffect(() => {
+    if (tutorialTab) {
+      setTab(tutorialTab);
+    }
+  }, [tutorialTab]);
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedTileIdx, setSelectedTileIdx] = useState(3);
   const [symbolModalOpen, setSymbolModalOpen] = useState(false);
@@ -400,7 +408,10 @@ export const AdventureSetup: React.FC<AdventureSetupProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            data-tutorial-id="tutorial-adv-actions"
+            className="flex flex-wrap items-center gap-2.5"
+          >
             <button
               type="button"
               onClick={onTestPlay}
@@ -420,7 +431,10 @@ export const AdventureSetup: React.FC<AdventureSetupProps> = ({
         </div>
 
         {/* Responsive Tab Bar */}
-        <div className="mt-5 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-3">
+        <div
+          data-tutorial-id="tutorial-adv-tabs"
+          className="mt-5 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-3"
+        >
           <button
             type="button"
             onClick={() => setTab('settings')}
@@ -464,7 +478,10 @@ export const AdventureSetup: React.FC<AdventureSetupProps> = ({
 
       {/* TAB 1: PENGATURAN GAME & INDIVIDU/KELOMPOK */}
       {tab === 'settings' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div
+          data-tutorial-id="tutorial-adv-settings"
+          className="grid grid-cols-1 gap-5 lg:grid-cols-12"
+        >
           {/* Mode Individu vs Berkelompok */}
           <div className="lg:col-span-6 rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/85 to-yellow-100/75 p-5 sm:p-6 shadow-sm space-y-5">
             <div>
@@ -978,7 +995,10 @@ export const AdventureSetup: React.FC<AdventureSetupProps> = ({
 
       {/* TAB 2: EDITOR PETAK SPESIAL (JALAN PINTAS, BONUS & RINTANGAN) */}
       {tab === 'tiles' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div
+          data-tutorial-id="tutorial-adv-tiles"
+          className="grid grid-cols-1 gap-5 lg:grid-cols-12"
+        >
           <div className="lg:col-span-7 rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/85 to-yellow-100/75 p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1240,7 +1260,10 @@ export const AdventureSetup: React.FC<AdventureSetupProps> = ({
 
       {/* TAB 3: BANK SOAL PETUALANGAN */}
       {tab === 'questions' && (
-        <div className="rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/85 to-yellow-100/75 p-5 sm:p-6 shadow-sm">
+        <div
+          data-tutorial-id="tutorial-adv-questions"
+          className="rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/85 to-yellow-100/75 p-5 sm:p-6 shadow-sm"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h2 className="text-lg font-extrabold text-slate-800">

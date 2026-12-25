@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Hash, History, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { Hash, HelpCircle, History, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { AlertDialog, ConfirmDialog } from './AppDialogs';
 
 interface SpinWheelViewProps {
@@ -10,6 +10,7 @@ interface SpinWheelViewProps {
   onRecordWinner: (winnerIndex: number, winnerName: string) => void;
   onClearSpinList: () => void;
   onClearHistory: () => void;
+  onStartTutorial?: () => void;
 }
 
 const SLICE_COLORS = [
@@ -67,6 +68,7 @@ export const SpinWheelView: React.FC<SpinWheelViewProps> = ({
   onRecordWinner,
   onClearSpinList,
   onClearHistory,
+  onStartTutorial,
 }) => {
   const [rawText, setRawText] = useState(() => spinList.join('\n'));
   const [quickInput, setQuickInput] = useState('');
@@ -160,19 +162,36 @@ export const SpinWheelView: React.FC<SpinWheelViewProps> = ({
     <div className="mx-auto w-full max-w-4xl px-3 sm:px-4 py-4 sm:py-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 lg:gap-6 items-start">
         {/* Wheel Stage */}
-        <div className="sm:col-span-6 lg:col-span-7 flex flex-col items-center overflow-hidden rounded-2xl border border-indigo-300/80 bg-gradient-to-b from-indigo-50/95 via-blue-50/90 to-sky-100/80 shadow-sm">
-          <div className="w-full border-b border-indigo-100 bg-gradient-to-r from-blue-500 to-indigo-600 px-5 py-4 flex items-center gap-3.5 text-white">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white">
-              <RotateCw className="h-6 w-6" />
+        <div
+          data-tutorial-id="tutorial-spin-wheel"
+          className="sm:col-span-6 lg:col-span-7 flex flex-col items-center overflow-hidden rounded-2xl border border-indigo-300/80 bg-gradient-to-b from-indigo-50/95 via-blue-50/90 to-sky-100/80 shadow-sm"
+        >
+          <div className="w-full border-b border-indigo-100 bg-gradient-to-r from-blue-500 to-indigo-600 px-3.5 py-3 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 text-white">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white">
+                <RotateCw className="h-5 w-5 sm:h-6 sm:w-6" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-display text-base sm:text-xl font-extrabold text-white truncate">
+                  Roda Undian
+                </h1>
+                <p className="mt-0.5 text-xs sm:text-sm text-indigo-100 leading-snug">
+                  Putar roda untuk memilih kelompok, siswa, atau soal secara acak.
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="font-display text-lg sm:text-xl font-extrabold text-white">
-                Roda Undian
-              </h1>
-              <p className="mt-0.5 text-xs sm:text-sm text-indigo-100">
-                Putar roda untuk memilih kelompok, siswa, atau soal secara acak.
-              </p>
-            </div>
+
+            {onStartTutorial && (
+              <button
+                type="button"
+                data-tutorial-id="tutorial-feature-btn"
+                onClick={onStartTutorial}
+                className="feature-pop-sm inline-flex min-h-[40px] sm:min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900 shadow-sm hover:bg-amber-100 whitespace-nowrap"
+              >
+                <HelpCircle className="h-4 w-4 text-amber-600" />
+                <span>Tutorial</span>
+              </button>
+            )}
           </div>
 
           <div className="flex w-full flex-col items-center p-4 sm:p-6">
@@ -185,7 +204,7 @@ export const SpinWheelView: React.FC<SpinWheelViewProps> = ({
               </div>
 
               <div
-                className="h-48 w-48 sm:h-56 sm:w-56 md:h-64 md:w-64 lg:h-72 lg:w-72 touch-none rounded-full border-4 border-slate-800 shadow-lg overflow-hidden bg-slate-50"
+                className="h-[min(14rem,56vmin)] w-[min(14rem,56vmin)] sm:h-[min(15rem,52vmin)] sm:w-[min(15rem,52vmin)] md:h-64 md:w-64 lg:h-72 lg:w-72 touch-none rounded-full border-4 border-slate-800 shadow-lg overflow-hidden bg-slate-50"
                 style={{
                   transform: `rotate(${rotation}deg)`,
                   transition: 'transform 3s cubic-bezier(0.1, 0, 0.2, 1)',
@@ -295,7 +314,10 @@ export const SpinWheelView: React.FC<SpinWheelViewProps> = ({
         {/* Name Input & History Panel */}
         <div className="sm:col-span-6 lg:col-span-5 space-y-4">
           {canEdit ? (
-            <div className="rounded-2xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-sky-100/75 p-4 sm:p-5 shadow-sm space-y-3">
+            <div
+              data-tutorial-id="tutorial-spin-input"
+              className="rounded-2xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-sky-100/75 p-4 sm:p-5 shadow-sm space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <label className="text-sm sm:text-base font-extrabold text-slate-800">
                   Daftar Nama / Peserta
@@ -400,7 +422,10 @@ export const SpinWheelView: React.FC<SpinWheelViewProps> = ({
             </div>
           )}
 
-          <div className="rounded-2xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-sky-100/75 p-5 shadow-sm">
+          <div
+            data-tutorial-id="tutorial-spin-history"
+            className="rounded-2xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-sky-100/75 p-5 shadow-sm"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-indigo-200/70">
               <div className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-slate-800">
                 <History className="h-4 w-4 text-indigo-600" />

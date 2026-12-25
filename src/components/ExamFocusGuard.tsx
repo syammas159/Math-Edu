@@ -74,6 +74,9 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
   const [showPinHintModal, setShowPinHintModal] = useState(false);
 
   const wasFullscreenRef = useRef(false);
+  const guardEnteredFullscreenRef = useRef(false);
+  const keyboardLockedByGuardRef = useRef(false);
+  const prevActiveRef = useRef(false);
   const baselineRef = useRef<{ w: number; h: number } | null>(null);
   const lastTriggerAtRef = useRef(0);
   const blurTimerRef = useRef<number | null>(null);
@@ -88,6 +91,9 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
         await document.documentElement.requestFullscreen({
           navigationUI: 'hide',
         } as FullscreenOptions);
+        if (document.fullscreenElement === document.documentElement) {
+          guardEnteredFullscreenRef.current = true;
+        }
       }
     } catch {
       // WebView or iOS might disallow programmatic fullscreen; focus guard still enforces locks
@@ -106,6 +112,7 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
           'F11',
           'F12',
         ]);
+        keyboardLockedByGuardRef.current = true;
       }
     } catch {
       // Keyboard Lock API optional
@@ -116,23 +123,35 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
   }, []);
 
   const exitFullscreenQuietly = useCallback(() => {
-    try {
-      const nav = navigator as KeyboardLockNavigator;
-      nav.keyboard?.unlock?.();
-    } catch {
-      // ignore
-    }
-    try {
-      if (document.fullscreenElement && document.exitFullscreen) {
-        void document.exitFullscreen().catch(() => {});
+    if (keyboardLockedByGuardRef.current) {
+      try {
+        const nav = navigator as KeyboardLockNavigator;
+        nav.keyboard?.unlock?.();
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
+      keyboardLockedByGuardRef.current = false;
+    }
+    if (guardEnteredFullscreenRef.current) {
+      guardEnteredFullscreenRef.current = false;
+      try {
+        if (
+          document.fullscreenElement === document.documentElement &&
+          document.exitFullscreen
+        ) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
     }
   }, []);
 
-  // Reset guard state when quiz starts/ends
+  // Reset guard state only on real transitions (never exit pre-existing App fullscreen when folderName changes while inactive)
   useEffect(() => {
+    const wasActive = prevActiveRef.current;
+    prevActiveRef.current = active;
+
     if (!active) {
       setSessionEntered(false);
       setViolationCount(0);
@@ -143,7 +162,9 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
       setPinError('');
       wasFullscreenRef.current = false;
       baselineRef.current = null;
-      exitFullscreenQuietly();
+      if (wasActive) {
+        exitFullscreenQuietly();
+      }
       return;
     }
 
@@ -153,6 +174,12 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
       h: Math.max(window.innerHeight, window.screen?.availHeight ? Math.min(window.innerHeight, window.screen.availHeight) : window.innerHeight),
     };
   }, [active, folderName, exitFullscreenQuietly]);
+
+  useEffect(() => {
+    return () => {
+      exitFullscreenQuietly();
+    };
+  }, [exitFullscreenQuietly]);
 
   const registerViolation = useCallback(
     (reason: ViolationReason) => {
@@ -375,7 +402,7 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
   if (!sessionEntered) {
     return (
       <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/75 p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
             <Lock className="h-6 w-6" />
           </div>
@@ -437,7 +464,7 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
   return (
     <>
       {/* Persistent Top Guard Strip */}
-      <div className="sticky top-12 sm:top-14 z-30 flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-3 py-1.5 text-white">
+      <div className="sticky top-[var(--app-header-h,3rem)] z-30 flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-3 py-1.5 text-white">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
           <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
           <span>Mode Fokus Aktif</span>
@@ -478,7 +505,7 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
       {/* Violation Lock Overlay */}
       {lockedReason !== null && (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-900/85 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-rose-200 bg-white p-6 shadow-xl">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
               <ShieldAlert className="h-6 w-6" />
             </div>
@@ -578,7 +605,7 @@ export const ExamFocusGuard: React.FC<ExamFocusGuardProps> = ({
       {/* Device Screen Pinning Guide Modal */}
       {showPinHintModal && (
         <div className="fixed inset-0 z-[96] flex items-center justify-center bg-slate-900/65 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
             <h3 className="font-display text-base font-extrabold text-slate-900">
               Kunci Layar di Perangkat
             </h3>

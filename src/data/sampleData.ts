@@ -11,7 +11,7 @@ import {
   writeAppDataToLocalStorageFallback,
 } from '../utils/appStorage';
 
-export const DEFAULT_TEACHER_PASSWORD = 'guru123';
+const DEFAULT_TEACHER_PASSWORD = 'guru123';
 
 export const SAMPLE_APP_DATA: AppData = {
   folders: {
@@ -193,9 +193,9 @@ export const SAMPLE_APP_DATA: AppData = {
 const STORAGE_KEY = 'MathEdu_Final';
 const LEGACY_STORAGE_KEYS = ['LudoEdu_Final', 'LudoEdu_V31'];
 
-export const DEFAULT_MATERIAL_FOLDER_NAME = 'Bangun Ruang Sisi Datar';
+const DEFAULT_MATERIAL_FOLDER_NAME = 'Bangun Ruang Sisi Datar';
 
-export function cleanMaterialItems(raw: unknown): AppData['materials'] {
+function cleanMaterialItems(raw: unknown): AppData['materials'] {
   if (!Array.isArray(raw)) return [];
   return (raw as AppData['materials']).map((m) => {
     if (!m || typeof m !== 'object' || typeof m.content !== 'string') {
@@ -250,7 +250,7 @@ export function normalizeMaterialFolders(
   return out;
 }
 
-export function normalizeAppData(rawParsed: unknown): AppData {
+function normalizeAppData(rawParsed: unknown): AppData {
   if (!rawParsed || typeof rawParsed !== 'object') {
     return SAMPLE_APP_DATA;
   }
