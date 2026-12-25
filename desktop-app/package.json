@@ -1,0 +1,62 @@
+{
+  "name": "math-edu",
+  "version": "1.0.0",
+  "description": "Math Edu - Aplikasi Pembelajaran Matematika Interaktif untuk Desktop (Windows & macOS)",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare:html": "node -e \"const fs=require('fs'); fs.mkdirSync('app',{recursive:true}); const src=fs.existsSync('../Math-Edu-Offline.html')?'../Math-Edu-Offline.html':'app/index.html'; if(!fs.existsSync(src)){console.error('File Math-Edu-Offline.html tidak ditemukan. Unduh 1 File HTML dari aplikasi lalu simpan sebagai desktop-app/app/index.html'); process.exit(1);} if(src!=='app/index.html') fs.copyFileSync(src,'app/index.html'); console.log('File HTML siap:',src);\"",
+    "start": "npm run prepare:html && electron .",
+    "build:win": "npm run prepare:html && electron-builder --win",
+    "build:mac": "npm run prepare:html && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.mathedu.app",
+    "productName": "Math Edu",
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "files": [
+      "main.cjs",
+      "app/index.html",
+      "package.json"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Math Edu"
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        }
+      ],
+      "category": "public.app-category.education",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="52%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="cubeTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="cubeLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e0f2fe" />
+    </linearGradient>
+    <linearGradient id="cubeRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#bae6fd" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+
+  <!-- Isometric Cube centerpiece -->
+  <polygon points="256,88 396,168 256,248 116,168" fill="url(#cubeTop)" stroke="#0f172a" stroke-width="10" stroke-linejoin="round" />
+  <polygon points="116,168 256,248 256,412 116,332" fill="url(#cubeLeft)" stroke="#0f172a" stroke-width="10" stroke-linejoin="round" />
+  <polygon points="396,168 256,248 256,412 396,332" fill="url(#cubeRight)" stroke="#0f172a" stroke-width="10" stroke-linejoin="round" />
+
+  <!-- Subtle math glyphs on cube faces -->
+  <path d="M168 272 h36 M186 254 v36" stroke="#0f766e" stroke-width="14" stroke-linecap="round" />
+  <path d="M308 262 l28 28 M336 262 l-28 28" stroke="#0369a1" stroke-width="14" stroke-linecap="round" />
+</svg>
