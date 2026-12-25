@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -14,13 +15,8 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: null,
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
+        includeAssets: [],
+        includeManifestIcons: false,
         manifest: {
           id: '/',
           lang: 'id',
@@ -56,8 +52,36 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/Math-Edu-Offline.html', '**/assets/aistudio/**'],
+          globIgnores: ['**/Math-Edu-Offline.html', '**/assets/aistudio/**', '**/src/assets/**'],
           maximumFileSizeToCacheInBytes: 30 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallbackDenylist: [/^\/Math-Edu-Offline\.html$/],
+          manifestTransforms: [
+            (manifestEntries) => {
+              const byUrl = new Map<string, (typeof manifestEntries)[number]>();
+              for (const entry of manifestEntries) {
+                const existing = byUrl.get(entry.url);
+                if (!existing || (existing.revision === null && entry.revision !== null)) {
+                  byUrl.set(entry.url, entry);
+                }
+              }
+              const distDir = path.resolve(__dirname, 'dist');
+              for (const entry of byUrl.values()) {
+                if (!entry.revision) {
+                  const filePath = path.resolve(distDir, entry.url.replace(/^\/+/, ''));
+                  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+                    entry.revision = crypto
+                      .createHash('md5')
+                      .update(fs.readFileSync(filePath))
+                      .digest('hex');
+                  }
+                }
+              }
+              return { manifest: Array.from(byUrl.values()), warnings: [] };
+            },
+          ],
         },
         devOptions: {
           enabled: true,
