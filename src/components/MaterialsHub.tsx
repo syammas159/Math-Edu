@@ -28,8 +28,9 @@ interface MaterialsHubProps {
   canEdit: boolean;
   materials: MaterialItem[];
   initialEditMode?: boolean;
+  initialTopicId?: string;
   onUpdateMaterials: (next: MaterialItem[]) => void;
-  onOpen3D?: (shape: ShapeType) => void;
+  onOpen3D?: (shape: ShapeType, topicId?: string) => void;
 }
 
 const QUICK_EQUATIONS = [
@@ -290,10 +291,16 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
   canEdit,
   materials,
   initialEditMode = false,
+  initialTopicId,
   onUpdateMaterials,
   onOpen3D,
 }) => {
-  const [selectedId, setSelectedId] = useState<string>(materials[0]?.id || '');
+  const [selectedId, setSelectedId] = useState<string>(() =>
+    initialTopicId && materials.some((m) => m.id === initialTopicId)
+      ? initialTopicId
+      : materials[0]?.id || ''
+  );
+  const lastAppliedInitialTopicRef = useRef<string | undefined>(initialTopicId);
   const [editMode, setEditMode] = useState<boolean>(canEdit && initialEditMode);
   const [editorSubTab, setEditorSubTab] = useState<'content' | 'preview'>('content');
   const [imgIdx, setImgIdx] = useState(0);
@@ -312,6 +319,17 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
       setEditMode(false);
     }
   }, [canEdit, editMode]);
+
+  useEffect(() => {
+    if (
+      initialTopicId &&
+      initialTopicId !== lastAppliedInitialTopicRef.current &&
+      materials.some((m) => m.id === initialTopicId)
+    ) {
+      lastAppliedInitialTopicRef.current = initialTopicId;
+      setSelectedId(initialTopicId);
+    }
+  }, [initialTopicId, materials]);
 
   useEffect(() => {
     if (materials.length > 0 && !materials.some((m) => m.id === selectedId)) {
@@ -556,7 +574,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
             <button
               type="button"
               data-tutorial-id="tutorial-mat-open-3d"
-              onClick={() => onOpen3D(activeMaterial.shape as ShapeType)}
+              onClick={() => onOpen3D(activeMaterial.shape as ShapeType, activeMaterial.id)}
               className="feature-pop-sm mt-2.5 hidden md:flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2 text-sm font-bold text-white shadow-sm hover:from-amber-600 hover:to-orange-600"
             >
               <Box className="h-4 w-4 shrink-0" />
@@ -587,7 +605,7 @@ export const MaterialsHub: React.FC<MaterialsHubProps> = ({
                 <button
                   type="button"
                   data-tutorial-id="tutorial-mat-open-3d"
-                  onClick={() => onOpen3D(activeMaterial.shape as ShapeType)}
+                  onClick={() => onOpen3D(activeMaterial.shape as ShapeType, activeMaterial.id)}
                   className="inline-flex md:hidden min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-900 shadow-sm hover:bg-amber-300"
                 >
                   <Box className="h-4 w-4" />

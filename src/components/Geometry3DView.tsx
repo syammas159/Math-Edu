@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -308,12 +309,14 @@ type ViewVariant = 'original' | NetPatternId;
 interface Geometry3DViewProps {
   initialShape?: ShapeType;
   onStartTutorial?: () => void;
+  onReturnToMaterials?: () => void;
   tutorialForceExpandDock?: boolean;
 }
 
 export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
   initialShape = 'kubus',
   onStartTutorial,
+  onReturnToMaterials,
   tutorialForceExpandDock = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -334,6 +337,8 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
     typeof window !== 'undefined' ? window.innerHeight <= 520 : false
   );
 
+  const shapeRef = useRef<ShapeType>(shape);
+  shapeRef.current = shape;
   const modeRef = useRef(mode3D);
   modeRef.current = mode3D;
   const viewVariantRef = useRef<ViewVariant>(viewVariant);
@@ -532,98 +537,109 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = (() => {
-      const gl = document.createElement('canvas').getContext('webgl2');
-      if (!gl) return true;
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const gpu = String(gl.getParameter(param));
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    })();
+    let disposed = false;
+    let cleanupScene: (() => void) | null = null;
 
-    const width = Math.max(container.clientWidth, 240);
-    const height = Math.max(container.clientHeight, 160);
+    const initRafId = requestAnimationFrame(() => {
+      if (disposed || !container) return;
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd6e6fb);
-    scene.fog = new THREE.Fog(0xd6e6fb, 15, 32);
-    sceneRef.current = scene;
+      const width = Math.max(container.clientWidth, 240);
+      const height = Math.max(container.clientHeight, 160);
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
-    camera.position.set(5.0, 4.7, 6.7);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xd6e6fb);
+      scene.fog = new THREE.Fog(0xd6e6fb, 15, 32);
+      sceneRef.current = scene;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
-    );
-    renderer.setSize(width, height);
-    renderer.shadowMap.enabled = false;
+      const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
+      camera.position.set(5.0, 4.7, 6.7);
 
-    const canvas = renderer.domElement;
-    canvas.style.display = 'block';
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    container.appendChild(canvas);
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
 
-    // Studio environment
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    pmremGenerator.dispose();
+      const isSoftwareGl = (() => {
+        try {
+          const gl = renderer.getContext();
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param));
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return false;
+        }
+      })();
 
-    // 3-point studio lighting + hemisphere fill (tanpa bayangan agar ringan)
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xcbd5e1, 0.78);
-    scene.add(hemiLight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.setPixelRatio(
+        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
+      );
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = false;
 
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
-    keyLight.position.set(6, 10, 7);
-    keyLight.castShadow = false;
-    scene.add(keyLight);
+      const canvas = renderer.domElement;
+      canvas.style.display = 'block';
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      container.appendChild(canvas);
 
-    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.55);
-    rimLight.position.set(-6, 5, -6);
-    scene.add(rimLight);
+      // Studio environment
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      pmremGenerator.dispose();
 
-    // Ground grid flush below unfolded net
-    const gridHelper = new THREE.GridHelper(16, 16, 0x7c93b8, 0xb8cae2);
-    gridHelper.position.y = -0.84;
-    scene.add(gridHelper);
+      // 3-point studio lighting + hemisphere fill (tanpa bayangan agar ringan)
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xcbd5e1, 0.78);
+      scene.add(hemiLight);
 
-    // Initial hinged net rig
-    const initPattern: NetPatternId = viewVariant === 'original' ? 'pola1' : viewVariant;
-    const initRig = buildShapeNetRig(
-      shape,
-      initPattern,
-      transparentRef.current,
-      colorfulRef.current
-    );
-    initRig.setUnfoldAmount(0);
-    initRig.root.position.y = -0.82;
-    scene.add(initRig.root);
-    rigRef.current = initRig;
+      const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      keyLight.position.set(6, 10, 7);
+      keyLight.castShadow = false;
+      scene.add(keyLight);
 
-    const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.07;
-    controls.minDistance = 3.0;
-    controls.maxDistance = 16;
-    controls.target.set(0, -0.46, 0);
+      const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.55);
+      rimLight.position.set(-6, 5, -6);
+      scene.add(rimLight);
 
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+      // Ground grid flush below unfolded net
+      const gridHelper = new THREE.GridHelper(16, 16, 0x7c93b8, 0xb8cae2);
+      gridHelper.position.y = -0.84;
+      scene.add(gridHelper);
 
-    let frameId = 0;
-    let renderBusy = false;
-    let renderDirty = false;
-    let lastTime = performance.now();
+      // Initial hinged net rig
+      const initPattern: NetPatternId =
+        viewVariantRef.current === 'original' ? 'pola1' : viewVariantRef.current;
+      const initRig = buildShapeNetRig(
+        shapeRef.current,
+        initPattern,
+        transparentRef.current,
+        colorfulRef.current
+      );
+      initRig.setUnfoldAmount(0);
+      initRig.root.position.y = -0.82;
+      scene.add(initRig.root);
+      rigRef.current = initRig;
+
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 3.0;
+      controls.maxDistance = 16;
+      controls.target.set(0, -0.46, 0);
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      let frameId = 0;
+      let renderBusy = false;
+      let renderDirty = false;
+      let lastTime = performance.now();
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -844,34 +860,45 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
       orientationTimerB = window.setTimeout(syncViewportSize, 320);
     };
 
-    const resizeObserver = new ResizeObserver(syncViewportSize);
-    resizeObserver.observe(container);
-    window.addEventListener('resize', syncViewportSize);
-    window.addEventListener('orientationchange', scheduleOrientationSync);
-    window.visualViewport?.addEventListener('resize', syncViewportSize);
-    syncViewportSize();
+      const resizeObserver = new ResizeObserver(syncViewportSize);
+      resizeObserver.observe(container);
+      window.addEventListener('resize', syncViewportSize);
+      window.addEventListener('orientationchange', scheduleOrientationSync);
+      window.visualViewport?.addEventListener('resize', syncViewportSize);
+      syncViewportSize();
+      controls.update();
+      renderer.render(scene, camera);
+
+      cleanupScene = () => {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        clearTimeout(orientationTimerA);
+        clearTimeout(orientationTimerB);
+        resizeObserver.disconnect();
+        window.removeEventListener('resize', syncViewportSize);
+        window.removeEventListener('orientationchange', scheduleOrientationSync);
+        window.visualViewport?.removeEventListener('resize', syncViewportSize);
+        controls.removeEventListener('change', requestRender);
+        controls.dispose();
+        canvas.removeEventListener('pointerdown', onPointerDown);
+        canvas.removeEventListener('pointerup', onPointerUp);
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+        canvas.removeEventListener('webglcontextrestored', onContextRestored);
+        disposeGroup(rigRef.current?.root || null);
+        rigRef.current = null;
+        sceneRef.current = null;
+        envTex.dispose();
+        renderer.dispose();
+        if (canvas.parentElement === container) {
+          container.removeChild(canvas);
+        }
+      };
+    });
 
     return () => {
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
-      clearTimeout(orientationTimerA);
-      clearTimeout(orientationTimerB);
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', syncViewportSize);
-      window.removeEventListener('orientationchange', scheduleOrientationSync);
-      window.visualViewport?.removeEventListener('resize', syncViewportSize);
-      controls.removeEventListener('change', requestRender);
-      controls.dispose();
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('webglcontextlost', onContextLost);
-      canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      disposeGroup(rigRef.current?.root || null);
-      envTex.dispose();
-      renderer.dispose();
-      if (canvas.parentElement === container) {
-        container.removeChild(canvas);
-      }
+      disposed = true;
+      cancelAnimationFrame(initRafId);
+      cleanupScene?.();
     };
   }, []);
 
@@ -897,7 +924,7 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
   }, [tutorialForceExpandDock]);
 
   return (
-    <div className="relative flex min-h-[210px] h-[calc(100dvh-var(--app-header-h,3.5rem))] w-full flex-col overflow-hidden bg-gradient-to-br from-[#D3E5FD] via-[#D9F1F6] to-[#DFE2FE]">
+    <div className="relative flex min-h-[210px] h-full flex-1 w-full flex-col overflow-hidden bg-gradient-to-br from-[#D3E5FD] via-[#D9F1F6] to-[#DFE2FE]">
       {/* Top HUD Row: Left Spec Card + Right Tutorial Button (never overlap on narrow phones) */}
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 ${
@@ -907,9 +934,13 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
         <div
           data-tutorial-id="tutorial-3d-info"
           className={`min-w-0 overflow-hidden rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50/95 via-white/95 to-orange-50/90 shadow-md ${
-            isCompactHeight
-              ? 'max-w-[min(210px,calc(100%-6.25rem))]'
-              : 'max-w-[min(225px,calc(100%-6.75rem))] sm:max-w-xs'
+            onReturnToMaterials
+              ? isCompactHeight
+                ? 'max-w-[min(200px,calc(100%-11.75rem))] sm:max-w-[min(240px,calc(100%-18rem))]'
+                : 'max-w-[min(195px,calc(100%-12rem))] sm:max-w-[min(280px,calc(100%-19rem))] md:max-w-xs'
+              : isCompactHeight
+                ? 'max-w-[min(210px,calc(100%-6.25rem))]'
+                : 'max-w-[min(225px,calc(100%-6.75rem))] sm:max-w-xs'
           }`}
         >
           <div
@@ -972,21 +1003,41 @@ export const Geometry3DView: React.FC<Geometry3DViewProps> = ({
           </div>
         </div>
 
-        {/* Top-Right Tutorial Button (compact auto-width pill button) */}
-        {onStartTutorial && (
-          <button
-            type="button"
-            data-tutorial-id="tutorial-feature-btn"
-            onClick={onStartTutorial}
-            className={`feature-pop-sm pointer-events-auto inline-flex w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/95 font-extrabold text-amber-900 shadow-md hover:bg-amber-100 whitespace-nowrap ${
-              isCompactHeight
-                ? 'min-h-[36px] px-2.5 py-1 text-xs'
-                : 'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm'
-            }`}
-          >
-            <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" />
-            <span>Tutorial</span>
-          </button>
+        {/* Top-Right HUD Action Buttons (Kembali ke Materi + Tutorial) */}
+        {(onReturnToMaterials || onStartTutorial) && (
+          <div className="pointer-events-none flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            {onReturnToMaterials && (
+              <button
+                type="button"
+                onClick={onReturnToMaterials}
+                title="Kembali ke halaman Materi"
+                className={`feature-pop-sm pointer-events-auto inline-flex w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-600 font-extrabold text-white shadow-md hover:bg-sky-700 whitespace-nowrap ${
+                  isCompactHeight
+                    ? 'min-h-[36px] px-2.5 py-1 text-xs'
+                    : 'min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm'
+                }`}
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">Kembali ke Materi</span>
+                <span className="sm:hidden">Materi</span>
+              </button>
+            )}
+            {onStartTutorial && (
+              <button
+                type="button"
+                data-tutorial-id="tutorial-feature-btn"
+                onClick={onStartTutorial}
+                className={`feature-pop-sm pointer-events-auto inline-flex w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/95 font-extrabold text-amber-900 shadow-md hover:bg-amber-100 whitespace-nowrap ${
+                  isCompactHeight
+                    ? 'min-h-[36px] px-2.5 py-1 text-xs'
+                    : 'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm'
+                }`}
+              >
+                <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>Tutorial</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 

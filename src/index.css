@@ -667,11 +667,11 @@
 
 @keyframes geoGateLeft {
   0%,
-  36% {
+  34% {
     transform: translateX(-104%);
   }
-  54%,
-  68% {
+  48%,
+  72% {
     transform: translateX(0%);
   }
   100% {
@@ -681,11 +681,11 @@
 
 @keyframes geoGateRight {
   0%,
-  36% {
+  34% {
     transform: translateX(104%);
   }
-  54%,
-  68% {
+  48%,
+  72% {
     transform: translateX(0%);
   }
   100% {
@@ -695,16 +695,16 @@
 
 @keyframes geoGateBadge {
   0%,
-  46% {
+  42% {
     transform: scale(0.84);
     opacity: 0;
   }
-  54%,
-  67% {
+  50%,
+  70% {
     transform: scale(1);
     opacity: 1;
   }
-  80%,
+  82%,
   100% {
     transform: scale(0.92);
     opacity: 0;

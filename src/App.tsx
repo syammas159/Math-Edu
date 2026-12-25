@@ -135,6 +135,8 @@ interface SavedNavState {
   activeSystem: SystemMode;
   activeFolder: string;
   adventureTestReturn: boolean;
+  material3DReturn: boolean;
+  activeMaterialTopicId: string;
   materialEditMode: boolean;
   active3DShape: ShapeType;
 }
@@ -151,6 +153,8 @@ function loadNavState(data: AppData): SavedNavState {
     activeSystem: 'quiz',
     activeFolder: '',
     adventureTestReturn: false,
+    material3DReturn: false,
+    activeMaterialTopicId: '',
     materialEditMode: false,
     active3DShape: 'kubus',
   };
@@ -185,6 +189,15 @@ function loadNavState(data: AppData): SavedNavState {
     let materialEditMode = Boolean(parsed.materialEditMode) && role === 'teacher';
     let adventureTestReturn =
       Boolean(parsed.adventureTestReturn) && role === 'teacher';
+    let material3DReturn =
+      Boolean(parsed.material3DReturn) &&
+      view === '3d-viewer' &&
+      Boolean(activeFolder) &&
+      Boolean(data.materialFolders[activeFolder]);
+    const activeMaterialTopicId =
+      typeof parsed.activeMaterialTopicId === 'string'
+        ? parsed.activeMaterialTopicId
+        : '';
 
     const active3DShape: ShapeType =
       parsed.active3DShape && VALID_SHAPES.includes(parsed.active3DShape)
@@ -196,10 +209,12 @@ function loadNavState(data: AppData): SavedNavState {
       view = 'home';
       materialEditMode = false;
       adventureTestReturn = false;
+      material3DReturn = false;
     } else if (role === 'student' && TEACHER_ONLY_VIEWS.includes(view)) {
       view = 'home';
       materialEditMode = false;
       adventureTestReturn = false;
+      material3DReturn = false;
     }
 
     // Validate folder existence for folder-dependent views
@@ -240,6 +255,8 @@ function loadNavState(data: AppData): SavedNavState {
       activeSystem,
       activeFolder,
       adventureTestReturn,
+      material3DReturn,
+      activeMaterialTopicId,
       materialEditMode,
       active3DShape,
     };
@@ -274,6 +291,12 @@ export default function App() {
   );
   const [adventureTestReturn, setAdventureTestReturn] = useState(
     initialNav.adventureTestReturn
+  );
+  const [material3DReturn, setMaterial3DReturn] = useState(
+    initialNav.material3DReturn
+  );
+  const [activeMaterialTopicId, setActiveMaterialTopicId] = useState(
+    initialNav.activeMaterialTopicId
   );
   const [materialEditMode, setMaterialEditMode] = useState(
     initialNav.materialEditMode
@@ -420,7 +443,19 @@ export default function App() {
       window.removeEventListener('orientationchange', syncHeaderHeight);
       window.visualViewport?.removeEventListener('resize', syncHeaderHeight);
     };
-  }, [storageReady, role]);
+  }, [storageReady, role, view]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
+    } catch {
+      // Ignore browser history restrictions
+    }
+    window.scrollTo(0, 0);
+  }, [storageReady, role, view]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -444,6 +479,8 @@ export default function App() {
       setActiveSystem(hydratedNav.activeSystem);
       setActiveFolder(hydratedNav.activeFolder);
       setAdventureTestReturn(hydratedNav.adventureTestReturn);
+      setMaterial3DReturn(hydratedNav.material3DReturn);
+      setActiveMaterialTopicId(hydratedNav.activeMaterialTopicId);
       setMaterialEditMode(hydratedNav.materialEditMode);
       setActive3DShape(hydratedNav.active3DShape);
       setPreviewData(
@@ -502,6 +539,8 @@ export default function App() {
         activeSystem,
         activeFolder,
         adventureTestReturn,
+        material3DReturn,
+        activeMaterialTopicId,
         materialEditMode,
         active3DShape,
       };
@@ -517,6 +556,8 @@ export default function App() {
     activeSystem,
     activeFolder,
     adventureTestReturn,
+    material3DReturn,
+    activeMaterialTopicId,
     materialEditMode,
     active3DShape,
   ]);
@@ -546,6 +587,14 @@ export default function App() {
       setAdventureTestReturn(false);
       setView('adventure-edit-run');
     } else if (
+      view === '3d-viewer' &&
+      material3DReturn &&
+      Boolean(activeViewData.materialFolders[activeFolder])
+    ) {
+      setMaterial3DReturn(false);
+      setActiveSystem('materials');
+      setView('materials');
+    } else if (
       view === 'setup-edit-run' ||
       view === 'treasure-edit-run' ||
       view === 'adventure-edit-run'
@@ -558,8 +607,10 @@ export default function App() {
     ) {
       setView('list-play');
     } else if (view === 'materials') {
+      setMaterial3DReturn(false);
       setView(role === 'teacher' ? 'list-setup' : 'list-play');
     } else {
+      setMaterial3DReturn(false);
       setView('home');
     }
   };
@@ -619,7 +670,10 @@ export default function App() {
       targetRect: recentPressed,
     });
 
-    const switchAtMs = Math.round(meta.durationMs * 0.58);
+    const switchAtMs =
+      meta.variant === 'split-gate'
+        ? Math.round(meta.durationMs * 0.5)
+        : Math.round(meta.durationMs * 0.56);
     state.switchTimer = window.setTimeout(() => {
       state.switchTimer = null;
       if (!state.switched) {
@@ -669,6 +723,7 @@ export default function App() {
           (guidedTour.role === 'student' && mode === 'play'))
     );
     if (isMatchingTourStep) {
+      setMaterial3DReturn(false);
       setActiveSystem(system);
       setView(targetView);
       setGuidedTour((prev) =>
@@ -718,6 +773,7 @@ export default function App() {
         variant: 'split-gate',
       },
       () => {
+        setMaterial3DReturn(false);
         setActiveSystem(system);
         setView(targetView);
       }
@@ -731,6 +787,7 @@ export default function App() {
       guidedTour.phase === 'home-select' &&
       FEATURE_TOUR_ORDER[guidedTour.featureIndex] === 'spin'
     ) {
+      setMaterial3DReturn(false);
       setView('spin');
       setGuidedTour((prev) =>
         prev ? { ...prev, phase: 'feature-prompt-btn' } : null
@@ -747,19 +804,24 @@ export default function App() {
         variant: 'split-gate',
       },
       () => {
+        setMaterial3DReturn(false);
         setView('spin');
       }
     );
   };
 
-  const open3DMode = (shape?: ShapeType) => {
-    if (view === '3d-viewer' && (!shape || shape === active3DShape)) return;
+  const open3DMode = (shape?: ShapeType, fromMaterialTopicId?: string) => {
+    const isFromMaterials = typeof fromMaterialTopicId === 'string';
+    if (view === '3d-viewer' && (!shape || shape === active3DShape) && !isFromMaterials) {
+      return;
+    }
     if (
       guidedTour &&
       guidedTour.phase === 'home-select' &&
       FEATURE_TOUR_ORDER[guidedTour.featureIndex] === '3d'
     ) {
       if (shape) setActive3DShape(shape);
+      setMaterial3DReturn(false);
       setView('3d-viewer');
       setGuidedTour((prev) =>
         prev ? { ...prev, phase: 'feature-prompt-btn' } : null
@@ -777,6 +839,12 @@ export default function App() {
       },
       () => {
         if (shape) setActive3DShape(shape);
+        if (isFromMaterials) {
+          setActiveMaterialTopicId(fromMaterialTopicId);
+          setMaterial3DReturn(true);
+        } else {
+          setMaterial3DReturn(false);
+        }
         setView('3d-viewer');
       }
     );
@@ -786,6 +854,7 @@ export default function App() {
     if (guidedTour?.phase === 'role-select') {
       setPreviewData(null);
       setTeacherUnlocked(false);
+      setMaterial3DReturn(false);
       setRole('student');
       setView('home');
       setGuidedTour({
@@ -808,6 +877,7 @@ export default function App() {
       () => {
         setPreviewData(null);
         setTeacherUnlocked(false);
+        setMaterial3DReturn(false);
         setRole('student');
         setView('home');
       }
@@ -826,6 +896,7 @@ export default function App() {
       },
       () => {
         setPreviewData(cloneAppData(appData));
+        setMaterial3DReturn(false);
         setRole('student');
         setView('home');
       }
@@ -845,6 +916,7 @@ export default function App() {
         },
         () => {
           setPreviewData(null);
+          setMaterial3DReturn(false);
           setRole('teacher');
           setView('home');
         }
@@ -857,6 +929,7 @@ export default function App() {
   const lockTeacherMode = () => {
     setPreviewData(null);
     setTeacherUnlocked(false);
+    setMaterial3DReturn(false);
     setRole('select');
     setView('home');
   };
@@ -865,6 +938,7 @@ export default function App() {
     setPreviewData(null);
     setTeacherUnlocked(false);
     setAdventureTestReturn(false);
+    setMaterial3DReturn(false);
     setRole('select');
     setView('home');
   };
@@ -873,6 +947,7 @@ export default function App() {
     if (teacherUnlocked) {
       if (guidedTour?.phase === 'role-select') {
         setPreviewData(null);
+        setMaterial3DReturn(false);
         setRole('teacher');
         setView('home');
         setGuidedTour({
@@ -894,6 +969,7 @@ export default function App() {
         },
         () => {
           setPreviewData(null);
+          setMaterial3DReturn(false);
           setRole('teacher');
           setView('home');
         }
@@ -912,6 +988,7 @@ export default function App() {
       setPendingGuidedTeacher(false);
       setPreviewData(null);
       setTeacherUnlocked(true);
+      setMaterial3DReturn(false);
       setRole('teacher');
       setView('home');
       setGuidedTour({
@@ -934,6 +1011,7 @@ export default function App() {
       () => {
         setPreviewData(null);
         setTeacherUnlocked(true);
+        setMaterial3DReturn(false);
         setRole('teacher');
         setView('home');
       }
@@ -1182,7 +1260,9 @@ export default function App() {
   const enterFolderDirectly = (sys: SystemMode, name: string, isTeacherSetup: boolean) => {
     setActiveFolder(name);
     setAdventureTestReturn(false);
+    setMaterial3DReturn(false);
     if (sys === 'materials') {
+      setActiveMaterialTopicId('');
       setMaterialEditMode(false);
       setView('materials');
       return;
@@ -1598,6 +1678,7 @@ export default function App() {
     tourRole: 'teacher' | 'student',
     featKey: FeatureTourKey
   ) => {
+    setMaterial3DReturn(false);
     if (featKey === 'spin') {
       setView('spin');
     } else if (featKey === '3d') {
@@ -1737,6 +1818,7 @@ export default function App() {
     const nextFeatIdx = guidedTour.featureIndex + 1;
     if (nextFeatIdx < FEATURE_TOUR_ORDER.length) {
       setAdventureTestReturn(false);
+      setMaterial3DReturn(false);
       setView('home');
       setGuidedTour({
         ...guidedTour,
@@ -1748,6 +1830,7 @@ export default function App() {
       setPreviewData(null);
       setTeacherUnlocked(false);
       setAdventureTestReturn(false);
+      setMaterial3DReturn(false);
       setRole('select');
       setView('home');
       setGuidedTour({
@@ -1794,6 +1877,7 @@ export default function App() {
         });
       } else if (guidedTour.phase === 'feature-prompt-btn') {
         setAdventureTestReturn(false);
+        setMaterial3DReturn(false);
         setView('home');
         setGuidedTour({ ...guidedTour, phase: 'home-select' });
       }
@@ -1944,17 +2028,31 @@ export default function App() {
     );
   }
 
+  const canReturnToMaterials =
+    view === '3d-viewer' &&
+    material3DReturn &&
+    Boolean(activeViewData.materialFolders[activeFolder]);
+  const isFixed3DViewport = role !== 'select' && view === '3d-viewer';
+
   return (
-    <div className="min-h-screen flex flex-col math-grid-bg text-slate-800 overflow-x-clip">
+    <div
+      className={`${
+        isFixed3DViewport
+          ? 'h-[100dvh] overflow-hidden'
+          : 'min-h-[100dvh]'
+      } flex flex-col math-grid-bg text-slate-800 overflow-x-clip`}
+    >
       {/* Top Bar */}
       <header
         ref={headerRef}
-        className="app-header sticky top-0 z-40 flex h-12 sm:h-14 items-center justify-between gap-2 sm:gap-4 lg:gap-6 bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 px-3 sm:px-6 text-white shadow-sm"
+        className="app-header sticky top-0 z-40 flex h-12 sm:h-14 shrink-0 items-center justify-between gap-2 sm:gap-4 lg:gap-6 bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 px-3 sm:px-6 text-white shadow-sm"
       >
         <button
           type="button"
           onClick={() => {
             if (role === 'select') return;
+            setMaterial3DReturn(false);
+            setAdventureTestReturn(false);
             setView('home');
           }}
           className="font-display text-base sm:text-lg font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 hover:text-amber-200"
@@ -2048,21 +2146,36 @@ export default function App() {
               {(view === 'play-run' ||
                 view === 'treasure-play-run' ||
                 view === 'adventure-play-run' ||
-                view === 'materials') && (
+                view === 'materials' ||
+                canReturnToMaterials) && (
                 <button
                   type="button"
                   onClick={goBack}
-                  title="Kembali ke tampilan folder"
+                  title={
+                    canReturnToMaterials
+                      ? 'Kembali ke halaman Materi'
+                      : 'Kembali ke tampilan folder'
+                  }
                   className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Kembali ke Folder</span>
-                  <span className="sm:hidden">Folder</span>
+                  <span className="hidden sm:inline">
+                    {canReturnToMaterials
+                      ? 'Kembali ke Materi'
+                      : 'Kembali ke Folder'}
+                  </span>
+                  <span className="sm:hidden">
+                    {canReturnToMaterials ? 'Materi' : 'Folder'}
+                  </span>
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setView('home')}
+                onClick={() => {
+                  setMaterial3DReturn(false);
+                  setAdventureTestReturn(false);
+                  setView('home');
+                }}
                 title="Kembali ke Menu Siswa"
                 className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-2.5 sm:px-3 py-1.5 text-xs font-bold text-sky-700 shadow-sm hover:bg-sky-50 whitespace-nowrap shrink-0"
               >
@@ -2104,14 +2217,17 @@ export default function App() {
                 view === 'materials' ||
                 view === 'setup-edit-run' ||
                 view === 'treasure-edit-run' ||
-                view === 'adventure-edit-run') && (
+                view === 'adventure-edit-run' ||
+                canReturnToMaterials) && (
                 <button
                   type="button"
                   onClick={goBack}
                   title={
                     view === 'adventure-play-run' && adventureTestReturn
                       ? 'Kembali ke editor peta petualangan'
-                      : 'Kembali ke tampilan folder'
+                      : canReturnToMaterials
+                        ? 'Kembali ke halaman Materi'
+                        : 'Kembali ke tampilan folder'
                   }
                   className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
                 >
@@ -2119,18 +2235,26 @@ export default function App() {
                   <span className="hidden sm:inline">
                     {view === 'adventure-play-run' && adventureTestReturn
                       ? 'Kembali ke Editor'
-                      : 'Kembali ke Folder'}
+                      : canReturnToMaterials
+                        ? 'Kembali ke Materi'
+                        : 'Kembali ke Folder'}
                   </span>
                   <span className="sm:hidden">
                     {view === 'adventure-play-run' && adventureTestReturn
                       ? 'Editor'
-                      : 'Folder'}
+                      : canReturnToMaterials
+                        ? 'Materi'
+                        : 'Folder'}
                   </span>
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setView('home')}
+                onClick={() => {
+                  setMaterial3DReturn(false);
+                  setAdventureTestReturn(false);
+                  setView('home');
+                }}
                 title="Kembali ke Menu Guru"
                 className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-2.5 sm:px-3 py-1.5 text-xs font-bold text-orange-600 shadow-sm hover:bg-orange-50 whitespace-nowrap shrink-0"
               >
@@ -2219,7 +2343,13 @@ export default function App() {
         )}
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col">
+      <main
+        className={
+          isFixed3DViewport
+            ? 'min-h-0 flex-1 flex flex-col overflow-hidden'
+            : 'flex-1 flex flex-col'
+        }
+      >
         {role === 'select' && (
           <RoleSelectScreen
             materialCount={materialFolderCount}
@@ -2962,9 +3092,10 @@ export default function App() {
                   : [createEmptyMaterial()]
               }
               initialEditMode={materialEditMode}
+              initialTopicId={activeMaterialTopicId}
               onUpdateMaterials={handleUpdateMaterials}
-              onOpen3D={(shape) => {
-                open3DMode(shape);
+              onOpen3D={(shape, topicId) => {
+                open3DMode(shape, topicId ?? '');
               }}
             />
           )}
@@ -2973,6 +3104,7 @@ export default function App() {
           <Geometry3DView
             initialShape={active3DShape}
             onStartTutorial={startFeatureTutorialForCurrentContext}
+            onReturnToMaterials={canReturnToMaterials ? goBack : undefined}
             tutorialForceExpandDock={Boolean(
               activeTutorialStep?.targetId === 'tutorial-3d-dock'
             )}

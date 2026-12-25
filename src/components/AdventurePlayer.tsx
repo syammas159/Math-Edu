@@ -37,6 +37,7 @@ import {
   startBackgroundMusic,
   stopBackgroundMusic,
 } from '../utils/soundFx';
+import { isMathAnswerMatch } from '../utils/answerMatch';
 import mapBgPulau from '../assets/images/map_bg_pulau_1794977501093.jpg';
 import mapBgHutan from '../assets/images/map_bg_hutan_1794977500222.jpg';
 import mapBgAngkasa from '../assets/images/map_bg_angkasa_1794977502527.jpg';
@@ -1050,9 +1051,8 @@ export const AdventurePlayer: React.FC<AdventurePlayerProps> = ({
   const handleSubmitAnswer = (given: string, isTimeout = false) => {
     if (phase !== 'QUESTION' || !activeQuestion) return;
 
-    const normGiven = given.trim().toLowerCase();
-    const normCorrect = activeQuestion.benar.trim().toLowerCase();
-    const isCorrect = !isTimeout && normGiven !== '' && normGiven === normCorrect;
+    const isCorrect =
+      !isTimeout && isMathAnswerMatch(given, activeQuestion.benar);
 
     const earnedPoints = isCorrect
       ? activeQuestion.poin || cfg.pointsPerCorrect

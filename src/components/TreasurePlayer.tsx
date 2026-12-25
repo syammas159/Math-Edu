@@ -21,6 +21,7 @@ import {
   startBackgroundMusic,
   stopBackgroundMusic,
 } from '../utils/soundFx';
+import { isMathAnswerMatch } from '../utils/answerMatch';
 
 interface TreasurePlayerProps {
   folderName: string;
@@ -250,10 +251,10 @@ export const TreasurePlayer: React.FC<TreasurePlayerProps> = ({
     e.preventDefault();
     if (modalBoxIdx === null) return;
     const idx = modalBoxIdx;
-    const inputClean = modalInput.trim().toLowerCase();
-    const correctClean = (boxes[idx]?.jawaban || '').trim().toLowerCase();
+    const rawInput = modalInput.trim();
+    const rawCorrect = boxes[idx]?.jawaban || '';
 
-    if (!inputClean) {
+    if (!rawInput) {
       setModalBoxIdx(null);
       setAlertState({
         open: true,
@@ -265,7 +266,7 @@ export const TreasurePlayer: React.FC<TreasurePlayerProps> = ({
     }
 
     setModalBoxIdx(null);
-    if (inputClean === correctClean) {
+    if (isMathAnswerMatch(rawInput, rawCorrect)) {
       const nextOpened = opened.map((v, i) => (i === idx ? true : v));
       setOpened(nextOpened);
       if (nextOpened.every(Boolean)) {
@@ -291,17 +292,17 @@ export const TreasurePlayer: React.FC<TreasurePlayerProps> = ({
   const checkInlineAnswer = (idx: number, e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const inputClean = (inlineInputs[idx] || '').trim().toLowerCase();
-    const correctClean = (boxes[idx]?.jawaban || '').trim().toLowerCase();
+    const rawInput = (inlineInputs[idx] || '').trim();
+    const rawCorrect = boxes[idx]?.jawaban || '';
 
-    if (!inputClean) {
+    if (!rawInput) {
       setInlineErrors((prev) =>
         prev.map((v, i) => (i === idx ? 'Isi jawaban dulu!' : v))
       );
       return;
     }
 
-    if (inputClean === correctClean) {
+    if (isMathAnswerMatch(rawInput, rawCorrect)) {
       const nextOpened = opened.map((v, i) => (i === idx ? true : v));
       setOpened(nextOpened);
       if (nextOpened.every(Boolean)) {
