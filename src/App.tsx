@@ -2313,7 +2313,7 @@ export default function App() {
                     : 'Layar Penuh (tekan Esc untuk keluar)'
                 }
                 aria-label={isAppFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
-                className="hidden sm:inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white hover:bg-white/25"
+                className="inline-flex h-9 w-9 md:h-10 md:w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white hover:bg-white/25"
               >
                 {isAppFullscreen ? (
                   <Minimize2 className="h-4 w-4" />
